@@ -3,6 +3,9 @@ package de.withfriends;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -27,34 +30,37 @@ final class YamlFiles {
      * and the server closes its jar in between.
      */
     private static final Map<String, String> BUNDLED_TEXTS = new HashMap<>();
+    private static final Charset WINDOWS_CODE_PAGE = Charset.forName("windows-1252");
 
     private YamlFiles() {
     }
 
     /**
      * Loads {@code file}, creating it from {@code bundledText} (the file in the plugin jar) first if
-     * it does not exist and adding what is missing otherwise. A file with a syntax error is left
-     * exactly as it is; the result is empty then, and the caller uses {@link #parseBundled}.
+     * it does not exist and adding what is missing otherwise. The result is empty if the file can't be
+     * read, has a syntax error or can't be created; an existing file is left exactly as it is then, and
+     * the caller uses {@link #parseBundled}.
      */
     static Optional<YamlConfiguration> loadAndComplete(Path file, String bundledText, Consumer<String> warn) {
         YamlConfiguration bundled = parseBundled(bundledText);
+        if (Files.notExists(file)) {
+            return write(file, bundledText, warn) ? Optional.of(bundled) : Optional.empty();
+        }
         YamlConfiguration current = new YamlConfiguration();
         current.options().width(1000);
         try {
-            if (!Files.exists(file)) {
-                write(file, bundledText);
-                return Optional.of(bundled);
-            }
-            current.loadFromString(Files.readString(file, StandardCharsets.UTF_8));
-            if (!complete(current, bundled).isEmpty()) {
-                write(file, current.saveToString());
-            }
+            current.loadFromString(readText(file));
+        } catch (IOException exception) {
+            warn.accept("Could not read " + file + ", the default settings are used: " + exception);
+            return Optional.empty();
         } catch (InvalidConfigurationException exception) {
             warn.accept(file.getFileName() + " has a syntax error, the default settings are used until it is fixed: "
                     + exception.getMessage());
             return Optional.empty();
-        } catch (IOException exception) {
-            warn.accept("Could not read or write " + file + ": " + exception.getMessage());
+        }
+        if (!complete(current, bundled).isEmpty()) {
+            // If this fails, only the file stays incomplete - what was read is still valid.
+            write(file, current.saveToString(), warn);
         }
         current.setDefaults(bundled);
         return Optional.of(current);
@@ -119,8 +125,27 @@ final class YamlFiles {
         return yaml;
     }
 
-    private static void write(Path file, String content) throws IOException {
-        Files.createDirectories(file.toAbsolutePath().getParent());
-        Files.writeString(file, content, StandardCharsets.UTF_8);
+    /**
+     * Some editors on Windows save in the Windows code page. A single umlaut in such a file makes it
+     * invalid UTF-8.
+     */
+    private static String readText(Path file) throws IOException {
+        byte[] bytes = Files.readAllBytes(file);
+        try {
+            return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
+        } catch (CharacterCodingException exception) {
+            return new String(bytes, WINDOWS_CODE_PAGE);
+        }
+    }
+
+    private static boolean write(Path file, String content, Consumer<String> warn) {
+        try {
+            Files.createDirectories(file.toAbsolutePath().getParent());
+            Files.writeString(file, content, StandardCharsets.UTF_8);
+            return true;
+        } catch (IOException exception) {
+            warn.accept("Could not write " + file + ": " + exception);
+            return false;
+        }
     }
 }

@@ -1,14 +1,17 @@
 package de.withfriends;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -101,6 +104,61 @@ class YamlFilesTest {
 
         assertEquals("a: 1", YamlFiles.bundledText(plugin, "some.yml"));
         assertEquals("a: 1", YamlFiles.bundledText(plugin, "some.yml"));
+    }
+
+    /** Editors on Windows can save in the Windows code page. All settings count, above all the opt-out. */
+    @Test
+    void readsFilesInTheWindowsCodePage() throws IOException {
+        Path file = folder.resolve("config.yml");
+        Files.write(file, "# f\u00fcr unseren Server\nlanguage: \"\u00e4\"\ntelemetry:\n  enabled: false\n".getBytes(Charset.forName("windows-1252")));
+        YamlConfiguration yaml = YamlFiles.loadAndComplete(file, BUNDLED, warnings::add).orElseThrow();
+
+        assertFalse(yaml.getBoolean("telemetry.enabled"));
+        assertEquals("\u00e4", yaml.getString("language"));
+        assertTrue(Files.readString(file).contains("# f\u00fcr unseren Server"), "completed and saved as UTF-8");
+        assertEquals(List.of(), warnings);
+    }
+
+    /** Empty means that the caller sends no statistics: the file may say "enabled: false". */
+    @Test
+    void unreadableFilesAreReportedAndKept() throws IOException {
+        Path utf16 = folder.resolve("config.yml");
+        byte[] bytes = "telemetry:\n  enabled: false\n".getBytes(StandardCharsets.UTF_16);
+        Files.write(utf16, bytes);
+        assertTrue(YamlFiles.loadAndComplete(utf16, BUNDLED, warnings::add).isEmpty());
+        assertArrayEquals(bytes, Files.readAllBytes(utf16));
+
+        Path directory = Files.createDirectory(folder.resolve("other.yml"));
+        assertTrue(YamlFiles.loadAndComplete(directory, BUNDLED, warnings::add).isEmpty());
+        assertEquals(2, warnings.size());
+    }
+
+    @Test
+    void withoutAFileNobodyCouldSwitchAnythingOff() throws IOException {
+        Path blocked = Files.writeString(folder.resolve("file"), "").resolve("config.yml");
+
+        assertTrue(YamlFiles.loadAndComplete(blocked, BUNDLED, warnings::add).isEmpty());
+        assertEquals(1, warnings.size());
+    }
+
+    /** What was read still counts if the missing settings can't be added to the file. */
+    @Test
+    void readOnlyFilesStillCount() throws IOException {
+        Path file = write("telemetry:\n  enabled: false\n");
+        assumeTrue(file.toFile().setReadOnly() && !Files.isWritable(file));
+        YamlConfiguration yaml = YamlFiles.loadAndComplete(file, BUNDLED, warnings::add).orElseThrow();
+        file.toFile().setWritable(true);
+
+        assertFalse(yaml.getBoolean("telemetry.enabled"));
+        assertEquals("en", yaml.getString("language"));
+        assertEquals(1, warnings.size());
+    }
+
+    @Test
+    void readsFilesWithAByteOrderMark() throws IOException {
+        Path file = write("\ufefftelemetry:\n  enabled: false\n");
+
+        assertFalse(YamlFiles.loadAndComplete(file, BUNDLED, warnings::add).orElseThrow().getBoolean("telemetry.enabled"));
     }
 
     private Path write(String content) throws IOException {

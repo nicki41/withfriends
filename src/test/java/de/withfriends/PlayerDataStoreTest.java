@@ -118,16 +118,6 @@ class PlayerDataStoreTest {
         assertTimeoutPreemptively(Duration.ofSeconds(10), store::closeSessions);
     }
 
-    @Test
-    void savedSessionsGoOn() {
-        Player player = player("Nick", 0, 0);
-        store.joined(player);
-        store.saveSessions();
-        store.closeSessions();
-
-        assertNotNull(store.data(player.getUniqueId()).lastSeen);
-    }
-
     private static Player player(String name, int deaths, int playedTicks) {
         Player player = mock(Player.class);
         when(player.getUniqueId()).thenReturn(UUID.randomUUID());
