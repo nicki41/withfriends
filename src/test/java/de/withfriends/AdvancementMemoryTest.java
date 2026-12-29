@@ -17,6 +17,8 @@ import org.bukkit.NamespacedKey;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class AdvancementMemoryTest {
     private static final NamespacedKey BIOMES = NamespacedKey.minecraft("adventure/adventuring_time");
@@ -119,6 +121,19 @@ class AdvancementMemoryTest {
             assertEquals(1, files.filter(path -> path.getFileName().toString().startsWith("advancements.json.broken-")).count());
         }
         assertEquals(Set.of(ANNA), reloaded(WORLD).whoHas(BIOMES, List.of("desert")));
+    }
+
+    /** A full disk or a crash can leave an empty file. There were choices of players in it, too. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", " \n", "null", "{\"players\": null}"})
+    void anEmptyFileIsABrokenOne(String content) throws IOException {
+        Files.writeString(file, content);
+        AdvancementMemory broken = new AdvancementMemory(file);
+
+        assertThrows(IllegalStateException.class, () -> broken.load(WORLD));
+        try (Stream<Path> files = Files.list(folder)) {
+            assertEquals(1, files.filter(path -> path.getFileName().toString().startsWith("advancements.json.broken-")).count());
+        }
     }
 
     private AdvancementMemory reloaded(UUID world) {

@@ -116,7 +116,7 @@ Everyone may use everything by default. Take a permission away to change that.
 | `withfriends.enderchest`        | `/enderchest` for the own Ender Chest                         | everyone  |
 | `withfriends.enderchest.others` | looking into the Ender Chests of other players                | everyone  |
 | `withfriends.sit`               | sitting on slabs and stairs                                   | everyone  |
-| `withfriends.missing`           | `/missing`, and the line above the hotbar after progress      | everyone  |
+| `withfriends.missing`           | `/missing`, the line above the hotbar after progress, and being shown to friends | everyone  |
 | `withfriends.<command>`         | `afk`, `playtime`, `deaths`, `seen`, `coords`, `distance`, `msg` (with `/reply`), `deathchest` | everyone |
 
 ## Configuration
@@ -181,7 +181,7 @@ What players have of the advancements with several parts is stored in:
 plugins/withfriends/advancements.json
 ```
 
-The server only knows this about players who are online, so the plugin remembers it from the moment it is installed: an offline friend shows up in `/missing` after their first visit since then. Nothing is stored about players who use `/missing private`, or while `missing.show-who-has-it` is off. In a new world everyone starts from zero, here as well.
+The server only knows this about players who are online, so the plugin remembers it from the moment it is installed: an offline friend shows up in `/missing` after their first visit since then. Nothing is stored about players who use `/missing private` or don't have the permission `withfriends.missing`, and `missing.show-who-has-it: false` deletes what is there about everyone. In a new world everyone starts from zero, here as well.
 
 ## Compatibility
 

@@ -64,6 +64,12 @@ class GoalTest {
         assertEquals(Optional.empty(), AdvancementParts.goal(NamespacedKey.minecraft("kill_a_mob"), List.of(List.of("zombie", "spider")), true));
     }
 
+    /** A datapack can do that. Nothing completes the empty part, so there is nothing to look for. */
+    @Test
+    void advancementsWithAnEmptyPartAreNoGoal() {
+        assertEquals(Optional.empty(), AdvancementParts.goal(NamespacedKey.minecraft("broken"), List.of(List.of("a"), List.of("b"), List.of()), true));
+    }
+
     @Test
     void partsAreReadFromTheFilesOfTheServer() {
         String any = "{\"criteria\": {\"a\": {}, \"b\": {}}, \"requirements\": [[\"a\", \"b\"]]}";

@@ -1,6 +1,7 @@
 package de.withfriends;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonParseException;
 import com.google.gson.annotations.SerializedName;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -38,16 +39,17 @@ final class AdvancementMemory {
         try {
             if (Files.exists(file)) {
                 Data loaded = gson.fromJson(Files.readString(file, StandardCharsets.UTF_8), Data.class);
-                if (loaded != null && loaded.players != null) {
-                    data = loaded;
-                    data.players.values().removeIf(player -> player == null);
+                if (loaded == null || loaded.players == null) {
+                    throw new JsonParseException("There is nothing in it");
                 }
+                data = loaded;
+                data.players.values().removeIf(player -> player == null);
             }
         } catch (IOException | RuntimeException exception) {
             throw new IllegalStateException("Could not read advancements.json" + PlayerDataStore.keepBrokenFile(file), exception);
         } finally {
             if (!world.equals(data.world)) {
-                data.players.values().forEach(player -> player.found = null);
+                forgetEveryone();
                 data.world = world;
                 changed = true;
             }
@@ -95,6 +97,19 @@ final class AdvancementMemory {
             memory.found = new HashMap<>();
         }
         changed |= memory.found.computeIfAbsent(advancement.asString(), key -> new HashSet<>()).add(criterion);
+    }
+
+    /** Forgets what a player has, but not their settings. */
+    void forget(UUID player) {
+        PlayerMemory memory = data.players.get(player);
+        if (memory != null && memory.found != null) {
+            memory.found = null;
+            changed = true;
+        }
+    }
+
+    void forgetEveryone() {
+        data.players.keySet().forEach(this::forget);
     }
 
     /** Everyone who has a part, that is one of its criteria. */

@@ -12,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.IntConsumer;
 import java.util.stream.Collectors;
 import net.kyori.adventure.text.Component;
@@ -58,7 +59,7 @@ final class StillMissing {
 
     private static boolean hasDialogs() {
         try {
-            Class.forName("io.papermc.paper.dialog.Dialog");
+            Class.forName("io.papermc.paper.dialog.Dialog", false, StillMissing.class.getClassLoader());
             return true;
         } catch (ClassNotFoundException exception) {
             return false;
@@ -73,7 +74,8 @@ final class StillMissing {
         try {
             memory.load(Bukkit.getWorlds().getFirst().getUID());
         } catch (IllegalStateException exception) {
-            plugin.getLogger().warning(exception.getMessage() + "; /missing starts without knowing who has what.");
+            plugin.getLogger().warning(exception.getMessage() + "; /missing starts without knowing who has what. The choices "
+                    + "of players are lost, too: they have to use /missing private and /missing quiet again.");
         }
     }
 
@@ -88,12 +90,21 @@ final class StillMissing {
     /** The configuration or the advancements of the server have changed. */
     void reload() {
         goals = null;
+        if (!values().missingShowsWho()) {
+            memory.forgetEveryone();
+            save();
+        }
         Bukkit.getOnlinePlayers().forEach(this::remember);
     }
 
     /** Takes over what a player has now, also what they got without this plugin or have lost. */
     void remember(Player player) {
         if (!values().enabled("missing") || !values().missingShowsWho()) {
+            return;
+        }
+        // Without the permission they could not use /missing private.
+        if (!player.hasPermission(PERMISSION)) {
+            memory.forget(player.getUniqueId());
             return;
         }
         Map<NamespacedKey, Collection<String>> found = new HashMap<>();
@@ -108,10 +119,11 @@ final class StillMissing {
 
     private Map<NamespacedKey, Goal> goals() {
         if (goals == null) {
-            goals = new HashMap<>();
+            Map<NamespacedKey, Goal> found = new HashMap<>();
             for (Iterator<Advancement> all = Bukkit.advancementIterator(); all.hasNext(); ) {
-                AdvancementParts.read(all.next()).ifPresent(goal -> goals.put(goal.key(), goal));
+                AdvancementParts.read(all.next()).ifPresent(goal -> found.put(goal.key(), goal));
             }
+            goals = found;
         }
         return goals;
     }
@@ -135,14 +147,14 @@ final class StillMissing {
     void gotCriterion(Player player, AdvancementProgress current, String criterion) {
         NamespacedKey advancement = current.getAdvancement().getKey();
         Goal goal = values().enabled("missing") ? goals().get(advancement) : null;
-        if (goal == null) {
+        // Without the permission nobody could switch any of this off for themselves.
+        if (goal == null || !player.hasPermission(PERMISSION)) {
             return;
         }
         if (values().missingShowsWho()) {
             memory.add(player.getUniqueId(), advancement, criterion);
         }
-        // Without the permission nobody could switch the line off either.
-        if (values().missingActionBar() && !memory.isQuiet(player.getUniqueId()) && player.hasPermission(PERMISSION)
+        if (values().missingActionBar() && !memory.isQuiet(player.getUniqueId())
                 && goal.completesPart(criterion, current.getAwardedCriteria())) {
             // In the next tick, when everything one action has brought is there: it is a single line.
             if (progress.isEmpty()) {
@@ -196,7 +208,6 @@ final class StillMissing {
     boolean toggleQuiet(Player player) {
         boolean quiet = !memory.isQuiet(player.getUniqueId());
         memory.setQuiet(player.getUniqueId(), quiet);
-        save();
         return quiet;
     }
 
@@ -205,6 +216,7 @@ final class StillMissing {
         boolean hidden = !memory.isPrivate(player.getUniqueId());
         memory.setPrivate(player.getUniqueId(), hidden);
         remember(player);
+        // At once, not with the next autosave: a crash must not bring back what others may not see.
         save();
         return hidden;
     }
@@ -232,8 +244,8 @@ final class StillMissing {
             about.add(values().message("missing.hint-private", Map.of(), Map.of()));
         }
         Component title = values().message("missing.title", Map.of(), Map.of());
-        show(player, title, new Entry(title, about, new ItemStack(Material.KNOWLEDGE_BOOK), null),
-                standings.stream().map(standing -> listEntry(player, standing)).toList(), page,
+        show(player, new Entry(title, about, new ItemStack(Material.KNOWLEDGE_BOOK), null),
+                standings, standing -> listEntry(player, standing), page,
                 other -> showList(player, other), null);
         return true;
     }
@@ -258,8 +270,8 @@ final class StillMissing {
         List<Component> about = List.of(description(key), values().message(
                 standing.finished() ? "missing.nothing-missing" : "missing.these-missing",
                 Map.of("count", String.valueOf(standing.missing().size())), Map.of()));
-        show(player, title, new Entry(title, about, icon(key), null),
-                standing.missing().stream().map(part -> partEntry(player, goal, part, kind)).toList(), page,
+        show(player, new Entry(title, about, icon(key), null),
+                standing.missing(), part -> partEntry(player, goal, part, kind), page,
                 other -> showParts(player, key, other), () -> showList(player, 0));
     }
 
@@ -298,12 +310,15 @@ final class StillMissing {
                 : values().message("missing.who.other", Map.of(), placeholders);
     }
 
-    /** Shows the part of the entries that fits on this page, with the buttons that are needed. */
-    private void show(Player player, Component title, Entry about, List<Entry> entries, int page, IntConsumer open, Runnable back) {
-        int pages = Math.max(1, (entries.size() + view.pageSize() - 1) / view.pageSize());
+    /**
+     * Shows what fits on this page, with the buttons that are needed. Only that becomes entries: with
+     * big datapacks there can be hundreds of advancements, and thousands of parts.
+     */
+    private <T> void show(Player player, Entry about, List<T> all, Function<T, Entry> entry, int page, IntConsumer open, Runnable back) {
+        int pages = Math.max(1, (all.size() + view.pageSize() - 1) / view.pageSize());
         int shown = Math.clamp(page, 0, pages - 1);
-        List<Entry> onPage = entries.stream().skip((long) shown * view.pageSize()).limit(view.pageSize()).toList();
-        view.show(player, new MissingPage(title, about, onPage,
+        List<Entry> onPage = all.stream().skip((long) shown * view.pageSize()).limit(view.pageSize()).map(entry).toList();
+        view.show(player, new MissingPage(about.name(), about, onPage,
                 back == null ? null : button("missing.back", Map.of(), click(player, back)),
                 shown == 0 ? null : button("missing.previous", pageNumbers(shown, pages), click(player, () -> open.accept(shown - 1))),
                 shown == pages - 1 ? null : button("missing.next", pageNumbers(shown + 2, pages), click(player, () -> open.accept(shown + 1))),

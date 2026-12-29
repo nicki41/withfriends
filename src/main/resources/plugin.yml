@@ -93,7 +93,7 @@ permissions:
     description: Allows /deathchest.
     default: true
   withfriends.missing:
-    description: Allows /missing, and shows the line above the hotbar after progress.
+    description: Allows /missing, shows the line above the hotbar after progress, and lets friends see what the player has.
     default: true
   withfriends.sit:
     description: Allows sitting on slabs and stairs.

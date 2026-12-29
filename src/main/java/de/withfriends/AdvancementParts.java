@@ -41,7 +41,9 @@ final class AdvancementParts {
     }
 
     static Optional<Goal> goal(NamespacedKey key, List<List<String>> parts, boolean partsKnown) {
-        return parts.size() < 2 ? Optional.empty() : Optional.of(new Goal(key,
+        // Datapacks can have an empty part. Nothing completes it, so nobody can ever get the advancement.
+        boolean impossible = parts.stream().anyMatch(List::isEmpty);
+        return parts.size() < 2 || impossible ? Optional.empty() : Optional.of(new Goal(key,
                 parts.stream().sorted(Comparator.comparing(part -> part.getFirst())).toList(), partsKnown));
     }
 
