@@ -45,11 +45,17 @@ public final class TelemetryReporter {
         this.plugin = plugin;
     }
 
-    public void start() {
-        if (!plugin.getConfig().getBoolean("telemetry.enabled", true)) {
-            plugin.getLogger().info("Anonymous usage statistics are disabled (telemetry.enabled: false); nothing is sent.");
-            return;
+    /** Starts or stops the heartbeat, when the plugin is enabled and after every reload of the config. */
+    public void configure(boolean enabled) {
+        if (!enabled) {
+            stop();
+            plugin.getLogger().info("Anonymous usage statistics are disabled; nothing is sent.");
+        } else if (task == null) {
+            start();
         }
+    }
+
+    private void start() {
         installationId = loadOrCreateInstallationId();
         scheduleNext(INITIAL_DELAY_TICKS + jitterTicks(INITIAL_DELAY_TICKS));
         plugin.getLogger().info("Anonymous usage statistics enabled: a heartbeat is sent to " + ENDPOINT
@@ -69,18 +75,16 @@ public final class TelemetryReporter {
 
     /** Runs on the main thread: reads versions/player counts here, sends in the background. */
     private void tick() {
-        if (plugin.getConfig().getBoolean("telemetry.enabled", true)) {
-            Payload payload = new Payload(
-                    PLUGIN_ID,
-                    installationId,
-                    plugin.getPluginMeta().getVersion(),
-                    Bukkit.getMinecraftVersion(),
-                    Runtime.version().feature(),
-                    Bukkit.getOnlinePlayers().size(),
-                    Bukkit.getMaxPlayers());
-            String json = gson.toJson(payload);
-            Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> send(json));
-        }
+        Payload payload = new Payload(
+                PLUGIN_ID,
+                installationId,
+                plugin.getPluginMeta().getVersion(),
+                Bukkit.getMinecraftVersion(),
+                Runtime.version().feature(),
+                Bukkit.getOnlinePlayers().size(),
+                Bukkit.getMaxPlayers());
+        String json = gson.toJson(payload);
+        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> send(json));
         scheduleNext(INTERVAL_TICKS + jitterTicks(INTERVAL_TICKS));
     }
 

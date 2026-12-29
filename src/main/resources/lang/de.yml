@@ -1,7 +1,7 @@
 # ============================================================================
 # withfriends Sprachdatei (Deutsch)
 # Der gesamte Text verwendet MiniMessage-Formatierung: https://docs.advntr.dev/minimessage/format.html
-# Diese Datei wird mit general.language: de in der config.yml ausgewaehlt
+# Diese Datei wird mit general.language: de in der config.yml ausgewählt.
 # ============================================================================
 
 prefix: "<gray>[<green>withfriends</green>]</gray> "
@@ -20,40 +20,60 @@ join-summary:
 death:
   server: "<white>{player}</white><gray> ist gestorben</gray>{location}"
   player: "<gray>Du bist gestorben.</gray>{location}"
+  # Die beiden Teile von {location}, je nach Einstellung in der config.yml.
+  in-world: " <gray>in </gray>{world}"
+  at-coordinates: " <gray>bei </gray><yellow>{coordinates}</yellow>"
 
 sleep:
   progress: "<white>{sleeping}/{required}</white><gray> Spieler schlafen. </gray><white>{remaining}</white><gray> fehlen noch.</gray>"
-  skipped: "<gray>Guten Morgen! Die Nacht wurde uebersprungen.</gray>"
+  skipped: "<gray>Guten Morgen! Die Nacht wurde übersprungen.</gray>"
 
 afk:
   now: "<white>{player}</white><gray> ist jetzt AFK.</gray>"
+  now-reason: "<white>{player}</white><gray> ist jetzt AFK: </gray><white>{reason}</white>"
   back: "<white>{player}</white><gray> ist wieder da.</gray>"
   tab-suffix: " <gray>[AFK]</gray>"
 
 playtime: "<gray>Spielzeit von </gray><white>{player}</white><gray>:</gray> <white>{playtime}</white>"
+playtime-top: "<gray>Meiste Spielzeit:</gray>"
+deaths-count: "<gray>Tode von </gray><white>{player}</white><gray>:</gray> <white>{deaths}</white>"
+deaths-top: "<gray>Meiste Tode:</gray>"
+top-entry: "<gray>{rank}.</gray> <white>{player}</white> <gray>-</gray> <white>{value}</white>"
+top-empty: "<gray>Hier gibt es noch nichts anzuzeigen.</gray>"
 seen: "<white>{player}</white><gray> war zuletzt online:</gray> <white>{last-seen}</white>"
 seen-online: "<white>{player}</white><gray> ist gerade online.</gray>"
+seen-unknown-time: "unbekannt"
 coords: "<white>{player}</white><gray>:</gray> <white>{coordinates}</white> {world}"
 coords-sent: "<gray>Koordinaten gesendet an </gray><white>{player}</white><gray>.</gray>"
-distance: "<gray>Entfernung zu </gray><white>{player}</white><gray>:</gray> <white>{distance} Bloecke</white>"
+copy-hover: "Klicken, um die Koordinaten zu kopieren"
+distance: "<gray>Entfernung zu </gray><white>{player}</white><gray>:</gray> <white>{distance} Blöcke</white>"
 distance-different-world: "<white>{player}</white><gray> ist in einer anderen Dimension.</gray>"
 
-# Wird dem Sender und dem Empfaenger eines /msg identisch angezeigt. {world} nutzt denselben
+# Wird dem Sender und dem Empfänger eines /msg identisch angezeigt. {world} nutzt denselben
 # farbigen Tag wie Tabliste, Chat und /coords.
 msg: "{world}<gray>[</gray><white>{sender}</white><gray> -> </gray><white>{recipient}</white><gray>]</gray><dark_gray>:</dark_gray> "
+# Zusatz für den Sender, wenn der Empfänger AFK ist.
+msg-afk: "<white>{player}</white><gray> ist AFK und liest das vielleicht nicht.</gray>"
+reply-nobody: "<gray>Es gibt niemanden, dem du antworten kannst.</gray>"
 
 command-disabled: "<red>Diese Funktion ist derzeit deaktiviert.</red>"
 player-not-found: "<gray>Spieler </gray><white>{player}</white><gray> wurde nicht gefunden.</gray>"
 reload: "<green>Konfiguration neu geladen.</green>"
-no-permission: "<red>Du hast keine Berechtigung dafuer.</red>"
+no-permission: "<red>Du hast keine Berechtigung dafür.</red>"
+players-only: "<red>Diesen Befehl können nur Spieler benutzen.</red>"
+usage: "<gray>Benutzung: </gray><white>{usage}</white>"
 status: "<gray>Online:</gray> <white>{online}</white> <dark_gray>|</dark_gray> <gray>Schlaf-Modus:</gray> <white>{mode}</white>"
 
 death-chest:
   placed: "<gray>Deine Items wurden in eine Truhe bei </gray><white>{coordinates}</white> {world}<gray> gelegt.</gray>"
   expired: "<gray>Deine Todes-Truhe bei </gray><white>{coordinates}</white><gray> ist abgelaufen, die Items wurden auf dem Boden verstreut.</gray>"
-  expire-warning: "<gray>Deine Todes-Truhe bei </gray><white>{coordinates}</white><gray> laeuft in </gray><white>{seconds}s</white><gray> ab!</gray>"
-  no-space: "<red>Es wurde kein freier Platz fuer eine Todes-Truhe gefunden - deine Items sind stattdessen gedroppt.</red>"
-  locked: "<red>Diese Todes-Truhe gehoert </red><white>{player}</white><red> - du darfst sie nicht oeffnen.</red>"
+  expire-warning: "<gray>Deine Todes-Truhe bei </gray><white>{coordinates}</white><gray> läuft in </gray><white>{seconds}s</white><gray> ab!</gray>"
+  no-space: "<red>Es wurde kein freier Platz für eine Todes-Truhe gefunden - deine Items liegen stattdessen auf dem Boden.</red>"
+  list: "<gray>Deine Todes-Truhen:</gray>"
+  list-entry: "<gray>-</gray> <white>{coordinates}</white> {world}"
+  list-entry-timed: "<gray>-</gray> <white>{coordinates}</white> {world}<gray>läuft ab in </gray><white>{time}</white>"
+  list-empty: "<gray>Du hast keine Todes-Truhe.</gray>"
+  locked: "<red>Diese Todes-Truhe gehört </red><white>{player}</white><red> - du darfst sie nicht öffnen.</red>"
 
 deaths:
   display-name: "<gray>Tode</gray>"
@@ -68,3 +88,5 @@ worlds:
   overworld: "Oberwelt"
   nether: "Nether"
   end: "Das Ende"
+  # Weitere Welten werden mit ihrem Ordnernamen angezeigt. Hier kannst du sie umbenennen:
+  # farmworld: "Farmwelt"

@@ -4,6 +4,8 @@
 # selected below with general.language. This file only holds behavior and
 # formatting settings. Both use MiniMessage formatting:
 # https://docs.advntr.dev/minimessage/format.html
+# Apply changes with /withfriends reload. Settings that a new version adds are
+# written into these files by themselves.
 # ============================================================================
 
 general:
@@ -16,8 +18,7 @@ general:
 # which is fixed and not configurable here.
 telemetry:
   # false switches statistics off completely - no request of any kind is
-  # made, no installation id is generated. Read again on every heartbeat,
-  # so a restart is only needed to turn it back on, not off.
+  # made, no installation id is generated.
   enabled: true
 
 join:
@@ -36,7 +37,11 @@ features:
   death-messages: true
   join-summary: true
   afk: true
+  # /afk [reason]
+  afk-command: true
   playtime-command: true
+  # /deaths [player] and /deaths top
+  deaths-command: true
   seen-command: true
   coords-command: true
   distance-command: true
@@ -46,6 +51,10 @@ features:
   sleep: true
   sitting: true
   death-chest: true
+  # /deathchest
+  deathchest-command: true
+  # @name in chat
+  chat-mentions: true
 
 join-summary:
   # Choose which lines a player receives after joining.
@@ -61,7 +70,8 @@ tablist:
 
 # This single set of colored, bracketed world tags is used everywhere a world/dimension is shown:
 # the tab list, chat, /coords, /msg, and death (chest) messages - so it always looks the same.
-# {world} is replaced with the translated world name from the language file.
+# {world} is replaced with the translated world name from the language file. "custom" is used for
+# every world that is not one of the three normal ones, such as an extra farm world.
 world-prefixes:
   overworld: "<green><gray>[</gray>{world}<gray>]</gray></green> "
   nether: "<red><gray>[</gray>{world}<gray>]</gray></red> "
@@ -87,11 +97,14 @@ death-messages:
   scope: server
   show-coordinates: true
   show-dimension: true
+  # true keeps Minecraft's own message with the cause ("... was slain by Zombie") and adds the
+  # location to it. false uses the short text of the language file.
+  show-cause: false
   # When coordinates are shown, clicking the death message copies them.
   click-to-copy: true
 
 afk:
-  # Seconds without movement, interaction, command or chat before a player is AFK.
+  # Seconds without movement, looking around, interaction, command or chat before a player is AFK.
   timeout-seconds: 300
   announce: true
   # AFK players can be excluded from the sleep vote and protected from damage.
@@ -100,12 +113,19 @@ afk:
   knockback-immunity: true
   # Prevents AFK players from being pushed around by mob or player collision.
   collision-immunity: true
+  # The protections above start this many seconds after a player's last action, so that nobody can
+  # escape a fight with /afk.
+  protection-delay-seconds: 10
 
 chat:
   # Use {player} exactly once. {world} can be placed anywhere or removed.
   format: "{world}<white>{player}<dark_gray>:</dark_gray> "
   # Uses the world-prefixes tags above.
   show-world: true
+  # How @name looks in chat, for every player who is online.
+  mention-format: "<yellow>@{player}</yellow>"
+  # Play a sound for the player who is mentioned.
+  mention-sound: true
 
 enderchest:
   # false opens a read-only preview of your own chest. true lets you edit and save it.
@@ -133,6 +153,11 @@ death-chest:
   warn-before-expire-seconds: 60
   # If true, only the player who died (and admins with withfriends.admin) can open their death chest.
   owner-only: false
+  # Protect death chests from creepers, TNT and other explosions.
+  explosion-proof: true
+  # Place the chest where the player last stood if they fell into the void, instead of losing the
+  # items. Works with both modes above.
+  void-rescue: true
   # How far (in blocks) to search around the death point for a free spot to place the chest.
   # A double chest is used automatically if the dropped items don't fit into a single chest (27 slots).
   search-radius: 4

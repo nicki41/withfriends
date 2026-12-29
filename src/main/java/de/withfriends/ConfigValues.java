@@ -142,12 +142,24 @@ final class ConfigValues {
         return settings.getBoolean("death-messages.click-to-copy", true);
     }
 
+    boolean deathShowCause() {
+        return settings.getBoolean("death-messages.show-cause", false);
+    }
+
+    boolean deathMessageOnlyForPlayer() {
+        return settings.getString("death-messages.scope", "server").equalsIgnoreCase("player");
+    }
+
     boolean afkAnnouncements() {
         return settings.getBoolean("afk.announce", true);
     }
 
     int sleepAnimationParticles() {
         return settings.getInt("sleep.skip-animation.particles", 30);
+    }
+
+    int afkProtectionDelaySeconds() {
+        return Math.max(0, settings.getInt("afk.protection-delay-seconds", 10));
     }
 
     int afkTimeoutSeconds() {
@@ -187,7 +199,7 @@ final class ConfigValues {
     }
 
     int deathChestLavaRadius() {
-        return settings.getInt("death-chest.lava-radius", 3);
+        return Math.max(0, Math.min(16, settings.getInt("death-chest.lava-radius", 3)));
     }
 
     String deathChestPersistence() {
@@ -207,11 +219,28 @@ final class ConfigValues {
     }
 
     int deathChestSearchRadius() {
-        return settings.getInt("death-chest.search-radius", 4);
+        // Every block in this radius is looked at, so a mistyped value must not freeze the server.
+        return Math.max(1, Math.min(16, settings.getInt("death-chest.search-radius", 4)));
     }
 
     boolean deathChestRemoveWhenEmpty() {
         return settings.getBoolean("death-chest.remove-when-empty", true);
+    }
+
+    boolean deathChestExplosionProof() {
+        return settings.getBoolean("death-chest.explosion-proof", true);
+    }
+
+    boolean deathChestVoidRescue() {
+        return settings.getBoolean("death-chest.void-rescue", true);
+    }
+
+    Component mention(String playerName) {
+        return render(replace(settings.getString("chat.mention-format", "<yellow>@{player}</yellow>"), Map.of("player", playerName)));
+    }
+
+    boolean mentionSound() {
+        return settings.getBoolean("chat.mention-sound", true);
     }
 
     Component enderChestTitle(Player player) {
@@ -257,11 +286,22 @@ final class ConfigValues {
     }
 
     /**
-     * Translated display name for a known world key ("overworld"/"nether"/"end"); falls back to the
-     * raw Bukkit world name for anything else so custom/extra worlds still get a sensible label.
+     * Translated display name for a known world key ("overworld"/"nether"/"end"). Extra worlds
+     * ("custom") can be named in the language file too, and show their raw Bukkit name otherwise.
      */
     String worldLabel(String worldKey, String rawWorldName) {
-        return lang.getString("worlds." + worldKey, rawWorldName);
+        return lang.getString("worlds." + (worldKey.equals("custom") ? rawWorldName : worldKey), rawWorldName);
+    }
+
+    /** A text without formatting, for places that can't show any. */
+    String plainText(String path, String fallback) {
+        return lang.getString(path, fallback);
+    }
+
+    /** Makes text typed by a player safe to be used as a placeholder: its tags are shown, not applied. */
+    static String escape(String input) {
+        // A backslash at the end would otherwise escape the tag that follows in the language file.
+        return MINI_MESSAGE.escapeTags(input.replace("\\", "\\\\"));
     }
 
     Component format(String input) {
@@ -294,6 +334,12 @@ final class ConfigValues {
     }
 
     private Component render(String input) {
-        return MINI_MESSAGE.deserialize(input == null ? "" : input);
+        String text = input == null ? "" : input;
+        try {
+            return MINI_MESSAGE.deserialize(text);
+        } catch (RuntimeException exception) {
+            // MiniMessage refuses texts with old section-sign colors - show those as they are.
+            return Component.text(text);
+        }
     }
 }

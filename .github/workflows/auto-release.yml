@@ -1,13 +1,13 @@
 name: Auto Release
 
 # Releases automatically after a push to master that changes anything besides
-# docs/CI metadata, instead of requiring a manual tag every time. Always
-# bumps the patch component of the plain "X.Y.Z" version in pom.xml - a
-# minor/major bump is a deliberate decision made by hand (edit pom.xml
-# yourself and push; this workflow bumps whatever it finds).
+# docs/CI metadata, instead of requiring a manual tag every time. A version in
+# pom.xml that has no tag yet was set by hand - a minor or major release with
+# its own CHANGELOG section - and is released as it is. Otherwise the patch
+# component of the plain "X.Y.Z" version is bumped.
 #
 # What "notable" means here: the push touched at least one file outside
-# .github/, README.md, and LICENSE - see the "Determine whether this push is
+# .github/, README.md, CHANGELOG.md, and LICENSE - see the "Determine whether this push is
 # notable" step below for the exact list. A pure documentation or
 # workflow-only push is skipped.
 #
@@ -73,7 +73,7 @@ jobs:
           echo "$CHANGED"
           # Excluded: pure documentation and CI/repo-meta files. Everything
           # else (src/, pom.xml, ...) counts as notable.
-          NOTABLE="$(echo "$CHANGED" | grep -vE '^(\.github/|README\.md$|LICENSE$|\.gitignore$|assets/)' || true)"
+          NOTABLE="$(echo "$CHANGED" | grep -vE '^(\.github/|README\.md$|CHANGELOG\.md$|LICENSE$|\.gitignore$|assets/)' || true)"
           if [ -z "$NOTABLE" ]; then
             echo "notable=false" >> "$GITHUB_OUTPUT"
           else
@@ -105,7 +105,7 @@ jobs:
       # out - acceptable since a retry only ever happens because *another
       # already-pushed, independently-built* commit landed first, not
       # because this run's own tree changed.
-      - name: Bump version, commit, tag, and push (retried on a push race)
+      - name: Determine version, tag, and push (retried on a push race)
         id: decide
         if: steps.touched.outputs.notable == 'true'
         run: |
@@ -115,7 +115,7 @@ jobs:
 
           for attempt in 1 2 3 4 5; do
             echo "::group::Attempt ${attempt}/5"
-            git fetch origin master
+            git fetch origin master --tags
             git reset --hard origin/master
 
             CURRENT="$(grep -m1 -E '^    <version>' pom.xml | sed -E 's|.*<version>(.*)</version>.*|\1|')"
@@ -126,15 +126,17 @@ jobs:
             MAJOR="${BASH_REMATCH[1]}"
             MINOR="${BASH_REMATCH[2]}"
             PATCH="${BASH_REMATCH[3]}"
-            VERSION="${MAJOR}.${MINOR}.$((PATCH + 1))"
+            if git rev-parse -q --verify "refs/tags/v${CURRENT}" >/dev/null; then
+              VERSION="${MAJOR}.${MINOR}.$((PATCH + 1))"
+              sed -i "0,/^    <version>.*<\/version>/s//    <version>${VERSION}<\/version>/" pom.xml
+              grep -q "^    <version>${VERSION}</version>\$" pom.xml
+              git add pom.xml
+              git commit -m "Release ${VERSION}"
+            else
+              VERSION="$CURRENT"
+            fi
             TAG="v${VERSION}"
-            echo "Current: $CURRENT -> Next: $VERSION"
-
-            sed -i "0,/^    <version>.*<\/version>/s//    <version>${VERSION}<\/version>/" pom.xml
-            grep -q "^    <version>${VERSION}</version>\$" pom.xml
-
-            git add pom.xml
-            git commit -m "Release ${VERSION}"
+            echo "Current: $CURRENT -> Release: $VERSION"
 
             # The branch push is the race-prone one (rejected if master moved
             # since the reset above); only tag - a brand new name each time,

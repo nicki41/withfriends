@@ -77,6 +77,9 @@ jobs:
       - name: Build
         run: mvn -B package
 
+      - name: Check compatibility with every supported Paper version
+        run: bash .github/binary-check/check.sh
+
       # Exactly one installable artifact: the plugin jar.
       - name: Locate release jar and create SHA-256 checksum
         id: artifact
@@ -102,10 +105,18 @@ jobs:
         run: |
           set -euo pipefail
           VERSION="${{ steps.version.outputs.version }}"
+          # The CHANGELOG section of this version, followed by the generated
+          # list of commits and pull requests.
+          awk -v version="## [${VERSION}]" '
+            index($0, version) == 1 { collecting = 1; next }
+            collecting && /^## / { exit }
+            collecting { print }
+          ' CHANGELOG.md > release-notes.md
           gh release create "${{ steps.tag.outputs.name }}" \
             "${{ steps.artifact.outputs.jar }}" \
             "${{ steps.artifact.outputs.checksum }}" \
             --title "withfriends ${VERSION}" \
+            --notes-file release-notes.md \
             --generate-notes
           {
             echo "body<<GH_RELEASE_BODY_EOF"
@@ -126,16 +137,13 @@ jobs:
           name: withfriends ${{ steps.version.outputs.version }}
           version: ${{ steps.version.outputs.version }}
           changelog: ${{ steps.github_release.outputs.body }}
-          # Matches the loaders already declared on the existing manually
-          # uploaded versions (1.0.0-1.0.3) - kept consistent rather than
-          # narrowed unilaterally.
+          # The plugin uses Paper's own API (chat events, plugin meta), which
+          # Bukkit and Spigot do not have.
           loaders: |
-            bukkit
             paper
             purpur
-            spigot
-          # Only the currently pinned Paper API version is claimed - no
-          # broader compatibility range has been decided/tested yet.
-          game-versions: "26.3"
-          java: 25
+          # Compiled against 1.21.1; .github/binary-check checks the jar
+          # against the API of the newest version listed here.
+          game-versions: ">=1.21.1 <=26.3"
+          java: 21
           fail-mode: warn
