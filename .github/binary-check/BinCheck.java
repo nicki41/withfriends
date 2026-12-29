@@ -1,7 +1,6 @@
+import java.io.IOException;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.ClassModel;
-import java.lang.classfile.FieldModel;
-import java.lang.classfile.MethodModel;
 import java.lang.classfile.constantpool.ClassEntry;
 import java.lang.classfile.constantpool.FieldRefEntry;
 import java.lang.classfile.constantpool.InterfaceMethodRefEntry;
@@ -17,7 +16,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
+import java.util.stream.Stream;
 
 /**
  * Binary compatibility check: every class, method and field the plugin's own classes refer to in the server's API
@@ -36,73 +37,89 @@ public class BinCheck {
 
     static final Map<String, byte[]> api = new HashMap<>();
     static final Map<String, Optional<ClassModel>> parsed = new HashMap<>();
+    static final Set<String> own = new TreeSet<>();
+    /** What does not resolve, and the plugin's classes that use it. */
+    static final Map<String, Set<String>> problems = new TreeMap<>();
 
     public static void main(String[] args) throws Exception {
         String ownPrefix = args[0];
-        Path pluginJar = Path.of(args[1]);
         for (String line : Files.readAllLines(Path.of(args[2]))) {
-            if (line.isBlank() || !line.endsWith(".jar")) {
-                continue;
-            }
-            try (JarFile jar = new JarFile(line.trim())) {
-                jar.stream().filter(e -> e.getName().endsWith(".class")).forEach(e -> {
-                    try {
-                        api.putIfAbsent(e.getName().substring(0, e.getName().length() - 6), jar.getInputStream(e).readAllBytes());
-                    } catch (Exception ex) {
-                        throw new RuntimeException(ex);
-                    }
-                });
+            if (line.endsWith(".jar")) {
+                readApi(Path.of(line.trim()));
             }
         }
-        Set<String> own = new TreeSet<>();
-        List<ClassModel> ownModels = new ArrayList<>();
-        try (JarFile jar = new JarFile(pluginJar.toFile())) {
-            for (var e : jar.stream().toList()) {
-                if (e.getName().endsWith(".class") && !e.getName().contains("META-INF")) {
-                    ClassModel model = ClassFile.of().parse(jar.getInputStream(e).readAllBytes());
-                    own.add(model.thisClass().asInternalName());
-                    ownModels.add(model);
-                }
-            }
-        }
-        Map<String, Set<String>> problems = new TreeMap<>();
-        for (ClassModel model : ownModels) {
-            String user = model.thisClass().asInternalName();
-            if (!user.startsWith(ownPrefix)) {
-                continue; // shaded libraries are not ours to fix
-            }
-            for (PoolEntry entry : model.constantPool()) {
-                if (entry instanceof ClassEntry ce) {
-                    String name = element(ce.asInternalName());
-                    if (checked(name) && !own.contains(name) && !api.containsKey(name)) {
-                        problems.computeIfAbsent("missing class " + name, k -> new TreeSet<>()).add(user);
-                    }
-                } else if (entry instanceof MemberRefEntry ref) {
-                    String owner = element(ref.owner().asInternalName());
-                    if (!checked(owner) || own.contains(owner) || owner.startsWith("[")) {
-                        continue;
-                    }
-                    if (!api.containsKey(owner)) {
-                        continue; // reported as missing class
-                    }
-                    String name = ref.name().stringValue();
-                    String type = ref.type().stringValue();
-                    boolean field = ref instanceof FieldRefEntry;
-                    if (!field && !name.equals("<init>")
-                            && isInterface(owner) != (ref instanceof InterfaceMethodRefEntry)) {
-                        problems.computeIfAbsent("class/interface change " + owner + "." + name + type, k -> new TreeSet<>()).add(user);
-                        continue;
-                    }
-                    if (!resolves(owner, name, type, field, new TreeSet<>())) {
-                        String kind = field ? "field " : (ref instanceof InterfaceMethodRefEntry ? "imethod " : "method ");
-                        problems.computeIfAbsent(kind + owner + "." + name + type, k -> new TreeSet<>()).add(user);
-                    }
-                }
+        for (ClassModel model : readPlugin(Path.of(args[1]))) {
+            // Shaded libraries are not ours to fix.
+            if (model.thisClass().asInternalName().startsWith(ownPrefix)) {
+                check(model);
             }
         }
         System.out.println(problems.size() + " binary compatibility problem(s) against " + Path.of(args[2]).getFileName());
         problems.forEach((problem, users) -> System.out.println("  " + problem + "\n      used by " + users));
         System.exit(problems.isEmpty() ? 0 : 1);
+    }
+
+    static void readApi(Path file) throws IOException {
+        try (JarFile jar = new JarFile(file.toFile())) {
+            for (JarEntry entry : jar.stream().filter(e -> e.getName().endsWith(".class")).toList()) {
+                String name = entry.getName().substring(0, entry.getName().length() - ".class".length());
+                if (!api.containsKey(name)) {
+                    api.put(name, jar.getInputStream(entry).readAllBytes());
+                }
+            }
+        }
+    }
+
+    static List<ClassModel> readPlugin(Path file) throws IOException {
+        List<ClassModel> models = new ArrayList<>();
+        try (JarFile jar = new JarFile(file.toFile())) {
+            for (JarEntry entry : jar.stream().toList()) {
+                if (entry.getName().endsWith(".class") && !entry.getName().contains("META-INF")) {
+                    ClassModel model = ClassFile.of().parse(jar.getInputStream(entry).readAllBytes());
+                    own.add(model.thisClass().asInternalName());
+                    models.add(model);
+                }
+            }
+        }
+        return models;
+    }
+
+    static void check(ClassModel model) {
+        String user = model.thisClass().asInternalName();
+        for (PoolEntry entry : model.constantPool()) {
+            if (entry instanceof ClassEntry type) {
+                checkClass(element(type.asInternalName()), user);
+            } else if (entry instanceof MemberRefEntry member) {
+                checkMember(member, user);
+            }
+        }
+    }
+
+    static void checkClass(String name, String user) {
+        if (checked(name) && !own.contains(name) && !api.containsKey(name)) {
+            report("missing class " + name, user);
+        }
+    }
+
+    static void checkMember(MemberRefEntry member, String user) {
+        String owner = element(member.owner().asInternalName());
+        // A class that is not there at all is reported as a missing class.
+        if (!checked(owner) || own.contains(owner) || !api.containsKey(owner)) {
+            return;
+        }
+        String name = member.name().stringValue();
+        String type = member.type().stringValue();
+        boolean field = member instanceof FieldRefEntry;
+        boolean ofInterface = member instanceof InterfaceMethodRefEntry;
+        if (!field && !name.equals("<init>") && isInterface(owner) != ofInterface) {
+            report("class/interface change " + owner + "." + name + type, user);
+        } else if (!resolves(owner, name, type, field, new TreeSet<>())) {
+            report((field ? "field " : ofInterface ? "imethod " : "method ") + owner + "." + name + type, user);
+        }
+    }
+
+    static void report(String problem, String user) {
+        problems.computeIfAbsent(problem, k -> new TreeSet<>()).add(user);
     }
 
     static String element(String name) {
@@ -131,7 +148,7 @@ public class BinCheck {
                 // JDK classes come from the running JDK (the plugin is compiled with --release 21 against it).
                 try (var in = ClassLoader.getSystemResourceAsStream(n + ".class")) {
                     bytes = in == null ? null : in.readAllBytes();
-                } catch (java.io.IOException e) {
+                } catch (IOException e) {
                     bytes = null;
                 }
             }
@@ -149,27 +166,20 @@ public class BinCheck {
             return !checked(owner) && !owner.startsWith("java/"); // a library outside the checked packages
         }
         ClassModel m = model.get();
-        if (field) {
-            for (FieldModel f : m.fields()) {
-                if (f.fieldName().stringValue().equals(name) && f.fieldType().stringValue().equals(type)) {
-                    return true;
-                }
-            }
-        } else {
-            for (MethodModel method : m.methods()) {
-                if (method.methodName().stringValue().equals(name) && method.methodType().stringValue().equals(type)) {
-                    return true;
-                }
-            }
-        }
-        if (m.superclass().isPresent() && resolves(m.superclass().get().asInternalName(), name, type, field, seen)) {
+        if (field ? declaresField(m, name, type) : declaresMethod(m, name, type)) {
             return true;
         }
-        for (ClassEntry iface : m.interfaces()) {
-            if (resolves(iface.asInternalName(), name, type, field, seen)) {
-                return true;
-            }
-        }
-        return false;
+        return Stream.concat(m.superclass().stream(), m.interfaces().stream())
+                .anyMatch(parent -> resolves(parent.asInternalName(), name, type, field, seen));
+    }
+
+    static boolean declaresField(ClassModel model, String name, String type) {
+        return model.fields().stream().anyMatch(field ->
+                field.fieldName().stringValue().equals(name) && field.fieldType().stringValue().equals(type));
+    }
+
+    static boolean declaresMethod(ClassModel model, String name, String type) {
+        return model.methods().stream().anyMatch(method ->
+                method.methodName().stringValue().equals(name) && method.methodType().stringValue().equals(type));
     }
 }
