@@ -109,12 +109,14 @@ final class PlayerDataStore {
 
     /** Ends the session of everyone who is still online when the server stops. */
     void closeSessions() {
-        sessions.keySet().forEach(this::endSession);
+        List.copyOf(sessions.keySet()).forEach(this::endSession);
     }
 
     /** Adds the running sessions to the saved playtime, so that a crash costs a few minutes at most. */
     void saveSessions() {
-        for (UUID uuid : sessions.keySet()) {
+        // A copy: starting a session again puts it behind the others in the map, where a running
+        // iteration finds it once more - and never ends.
+        for (UUID uuid : List.copyOf(sessions.keySet())) {
             if (addSessionTime(uuid)) {
                 sessions.put(uuid, System.currentTimeMillis());
             }

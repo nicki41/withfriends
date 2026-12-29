@@ -3,12 +3,14 @@ package de.withfriends;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -101,6 +103,29 @@ class PlayerDataStoreTest {
         assertEquals(List.of(new PlayerDataStore.TopEntry("Player4", 4), new PlayerDataStore.TopEntry("Player3", 3),
                 new PlayerDataStore.TopEntry("Player2", 2)), top);
         assertEquals(4, store.top(store::deaths, 10).size());
+    }
+
+    /**
+     * Saving ends and starts every session. Players whose ids share a bucket of the map kept passing
+     * each other in it, and the server stood still.
+     */
+    @Test
+    void savingTheSessionsOfManyPlayersEnds() {
+        for (int i = 0; i < 200; i++) {
+            store.joined(player("Player" + i, 0, 0));
+        }
+        assertTimeoutPreemptively(Duration.ofSeconds(10), store::saveSessions);
+        assertTimeoutPreemptively(Duration.ofSeconds(10), store::closeSessions);
+    }
+
+    @Test
+    void savedSessionsGoOn() {
+        Player player = player("Nick", 0, 0);
+        store.joined(player);
+        store.saveSessions();
+        store.closeSessions();
+
+        assertNotNull(store.data(player.getUniqueId()).lastSeen);
     }
 
     private static Player player(String name, int deaths, int playedTicks) {

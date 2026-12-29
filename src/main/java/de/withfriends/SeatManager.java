@@ -91,14 +91,12 @@ final class SeatManager {
 
     /** Removes seats nobody sits on any more, or whose block is gone. Runs every second. */
     void cleanup() {
-        seats.entrySet().removeIf(entry -> {
-            Seat seat = entry.getValue();
-            Player player = Bukkit.getPlayer(entry.getKey());
+        // Copies: removing or ejecting a stand calls stoodUp, which changes the map.
+        Map.copyOf(seats).forEach((playerId, seat) -> {
+            Player player = Bukkit.getPlayer(playerId);
             if (player == null || !seat.stand().isValid() || !seat.stand().getPassengers().contains(player)) {
-                seat.stand().remove();
-                return true;
+                removeSeat(playerId);
             }
-            return false;
         });
         for (Seat seat : List.copyOf(seats.values())) {
             if (!isSeat(seat.block().getBlockData())) {
