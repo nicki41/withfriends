@@ -13,10 +13,11 @@
     <description>Social quality-of-life features for Paper servers played with friends.</description>
 
     <properties>
-        <!-- The oldest supported server, so newer API can't slip in by accident. CI checks the
-             finished jar against the newer ones as well - see .github/binary-check. -->
+        <!-- The first version with dialogs. The oldest supported server is 1.21.1: CI checks the
+             finished jar against it and the newer ones, so that nothing they don't have can slip in
+             by accident - see .github/binary-check. -->
         <java.version>21</java.version>
-        <paper.version>1.21.1-R0.1-SNAPSHOT</paper.version>
+        <paper.version>1.21.7-R0.1-SNAPSHOT</paper.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     </properties>
 
