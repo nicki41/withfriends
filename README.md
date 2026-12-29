@@ -1,208 +1,163 @@
-<p align="center">
-  <img src="https://github.com/nicki41/withfriends/raw/master/assets/withfriends-logo.svg" alt="withfriends logo" width="140">
-</p>
+<img src="assets/withfriends-logo.svg" alt="withfriends" width="96" align="right">
 
-**withfriends** is a lightweight and fully configurable quality-of-life plugin designed for small and community-focused Minecraft servers. It adds useful social features, clear player information, a flexible sleep system, and many other convenient additions.
+# withfriends
 
-Every module can be enabled or disabled independently in the `config.yml`. All text is fully translatable and ships with **English and German** out of the box - switch with a single setting.
+[![Build](https://github.com/nicki41/withfriends/actions/workflows/build.yml/badge.svg)](https://github.com/nicki41/withfriends/actions/workflows/build.yml)
+[![License](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
+[![Modrinth](https://img.shields.io/badge/Modrinth-withfriends-00AF5C)](https://modrinth.com/plugin/withfriends)
 
-## Features
+withfriends is a plugin for Paper servers you play on with friends. It lets the
+night pass when enough of you sleep, puts your items into a chest when you die,
+notices who is AFK, and shows what each of you still needs for the big
+advancements. Every part can be switched off on its own.
 
-### Player Information
+## What it does
 
-* Clean and customizable join and leave messages
-* Personal join summary showing:
+- **Sleeping:** the night, or a thunderstorm, is over when 75 % of the players
+  in the Overworld sleep, or a fixed number of them. AFK players do not count.
+- **Death chests:** your items lie in a chest instead of on the ground, safe
+  from explosions. If you fall into the void, it stands where you last stood.
+  `/deathchest` tells you where your chests are.
+- **Advancements:** `/missing` lists the biomes, foods or mobs you still need,
+  and which friend already has them: "Anna has been there". After progress, a
+  line above the hotbar says how many are left.
+- **AFK:** after five minutes, or with `/afk`. AFK players are marked in the
+  player list and cannot be hurt or pushed. That starts ten seconds after the
+  last action, so it is no way out of a fight.
+- **Chat:** the world in front of every name, deaths and playtime when you point
+  at it, `@name` with a sound, and private messages with `/msg` and `/r`.
+- **Who, where, how long:** playtime, deaths, when somebody was last online,
+  sharing your coordinates, and the distance to a friend.
+- **Player list and names:** the world and the death count in the player list,
+  hearts below the name.
+- **Joining:** who is online, which day and time it is, and how often you have
+  died.
+- **Death messages:** with the coordinates; a click copies them.
+- **Sitting:** right-click a slab or a stair with an empty hand.
 
-  * currently online players
-  * the current in-game day and time
-  * your death count
-* Player health displayed above name tags
-* World prefixes in the player list
-* Death counts in the player list, scoreboard, or both
-* Persistent tracking of playtime, deaths, and player activity
-
-### Communication and Coordinates
-
-* Private messages via `/msg`, shown identically to both sides as `[world] [sender -> recipient]: message`, and answered with `/r`
-* View your own or another player's playtime with `/playtime` and their deaths with `/deaths`
-* See who played or died the most with `/playtime top` and `/deaths top`
-* Check when a player was last online with `/seen`
-* Broadcast your coordinates or send them privately
-* Display the distance to another player in the same dimension
-* Optional chat formatting with world prefixes
-* Hover information for deaths and playtime
-* Mention a player with `@name` in chat: the name is highlighted and they hear a sound
-* Clickable coordinates in death messages with clipboard support
-* One consistent, colored world tag (e.g. a green "[Overworld]") used everywhere a world is shown: tab list, chat, `/coords`, `/msg`, and death messages
-
-### Advancements
-
-* `/missing` shows what you still need for the advancements with several parts, such as the biomes of "Adventuring Time", the food of "A Balanced Diet" or the mobs of "Monsters Hunted" - the ones closest to done on top
-* A click shows the missing parts, named in the language of your game
-* See which friend already has a missing part ("Anna has been there"), also while they are offline
-* One line above the hotbar after progress: "Ice Spikes found, 12 biomes to go"
-* `/missing quiet` switches that line off for you, `/missing private` takes you out of what others see
-* Works with the advancements of datapacks, too
-
-### AFK System
-
-AFK players are detected automatically, or say so themselves with `/afk` and an optional reason. They can be:
-
-* marked in the player list
-* excluded from sleep votes
-* protected from damage
-* protected from knockback
-* protected from being pushed around by mob or player collision
-
-The protections start a few seconds after a player's last action, so `/afk` is no way out of a fight.
-
-### Flexible Sleep System
-
-* Sleep voting based on a percentage or fixed player count
-* Automatic exclusion of AFK players
-* Thunderstorm skipping
-* Phantom timer reset
-* Particle and sound effects when the night is skipped
-
-### Death Chests
-
-* Dropped items are placed in a chest instead of scattering on death
-* Configurable trigger: always create a chest, or only when lava is nearby
-* Configurable persistence: permanent chests, or timed chests that expire with an advance warning
-* Optional owner-only access so only the player who died (and admins) can open it
-* Automatic double chests when an inventory doesn't fit into a single chest
-* Items of players who fall into the void are saved in a chest where they last stood
-* Safe from creepers, TNT and other explosions (can be switched off)
-* `/deathchest` lists your chests with their coordinates and the time left
-* Chests are removed automatically once emptied
-
-### Additional Quality-of-Life Features
-
-* Sit on slabs and stairs with an empty hand
-* Open your own Ender Chest with `/enderchest` or `/ec`, or peek into another player's - always read-only for anyone but the owner
-* Configure your own Ender Chest as read-only or editable
-* Fully customizable text formatting using [MiniMessage](https://docs.advntr.dev/minimessage/format.html)
-
-## Commands
-
-| Command                   | Description                                          |
-| ------------------------- | ---------------------------------------------------- |
-| `/withfriends reload`     | Reloads the plugin configuration                     |
-| `/withfriends status`     | Shows the online player count and active sleep mode  |
-| `/afk [reason]`           | Marks you as AFK, or as back                         |
-| `/playtime [player]`      | Shows your own or another player's playtime          |
-| `/playtime top`           | Shows the players with the most playtime             |
-| `/deaths [player]`        | Shows your own or another player's deaths            |
-| `/deaths top`             | Shows the players with the most deaths               |
-| `/seen <player>`          | Shows when a player was last online                  |
-| `/coords [player]`        | Broadcasts coordinates or sends them privately       |
-| `/distance <player>`      | Shows the distance to a player in the same dimension |
-| `/msg <player> <message>` | Sends a formatted private message                    |
-| `/reply <message>`, `/r`  | Answers the last private message                     |
-| `/deathchest`             | Lists your death chests                              |
-| `/missing`                | Shows what you still need for advancements with several parts |
-| `/missing quiet`          | Switches the line after progress off, or on again    |
-| `/missing private`        | Hides from others what you have, or shows it again   |
-| `/enderchest [player]`    | Opens your own or another player's Ender Chest (read-only for others) |
-| `/ec [player]`            | Shortcut for `/enderchest`                           |
-
-## Permissions
-
-Everyone may use everything by default. Take a permission away to change that.
-
-| Permission                      | Allows                                                        | Default   |
-| ------------------------------- | ------------------------------------------------------------- | --------- |
-| `withfriends.admin`             | `/withfriends reload` and `status`, opening locked death chests | operators |
-| `withfriends.enderchest`        | `/enderchest` for the own Ender Chest                         | everyone  |
-| `withfriends.enderchest.others` | looking into the Ender Chests of other players                | everyone  |
-| `withfriends.sit`               | sitting on slabs and stairs                                   | everyone  |
-| `withfriends.missing`           | `/missing`, the line above the hotbar after progress, and being shown to friends | everyone  |
-| `withfriends.<command>`         | `afk`, `playtime`, `deaths`, `seen`, `coords`, `distance`, `msg` (with `/reply`), `deathchest` | everyone |
-
-## Configuration
-
-All features can be configured independently. The generated `config.yml` contains detailed comments and examples. All display text lives separately in `plugins/withfriends/lang/en.yml` and `lang/de.yml`.
-
-Available settings include:
-
-* `general.language`: `en` or `de` - all text, both bundled languages fully translated
-* enabling or disabling individual modules
-* death count display location
-* death message visibility
-* death chest trigger (always / lava-only) and persistence (permanent / timed)
-* the shared, colored world tags used everywhere a world is shown
-* Ender Chest editing permissions (your own chest only - viewing others is always read-only)
-* percentage-based or fixed sleep voting
-* AFK protection, including collision immunity
-* chat and player-list formatting
-* `/missing`: who has what, the line after progress, datapack advancements, advancements to leave out
-
-After making changes, reload the configuration with `/withfriends reload`. After an update, new settings and texts are added to your files, your own changes stay as they are.
-
-The plugin sends anonymous usage statistics (plugin, Minecraft and Java version, player counts, a random installation id). `telemetry.enabled: false` switches them off completely.
-
-## Installation
-
-1. Download the latest JAR file.
-2. Place it inside your server's `plugins` directory.
-3. Start or restart the server.
-4. Adjust `plugins/withfriends/config.yml` if needed.
-5. Run `/withfriends reload` or restart the server again.
+All texts are in English and German and can be changed.
 
 ## Requirements
 
-* **Minecraft:** Java Edition 1.21.1 to 26.3
-* **Server software:** Paper or Purpur
-* **Java:** 21 or newer (26.1 and newer need Java 25)
+| | Supported versions |
+|---|---|
+| Paper or Purpur | 1.21.1 - 1.21.11, 26.1 - 26.3 |
+| Java | the one your Paper version needs (21 or newer) |
 
-## Player Data
+Tried with players on Paper 1.21.1, 1.21.4, 1.21.11 and 26.1.2; on 26.3 only
+starting, reloading and the commands in the console. Spigot, CraftBukkit and
+Folia are not supported.
 
-Death counts, playtime, last join times, and last-seen timestamps are stored by UUID.
+## Installation
 
-The data is saved in:
+1. Put the jar from [Modrinth](https://modrinth.com/plugin/withfriends) or the
+   [releases](https://github.com/nicki41/withfriends/releases) into `plugins/`
+   and restart the server.
+2. Change what you like in `plugins/withfriends/config.yml`, then run
+   `/withfriends reload`.
 
-```text
-plugins/withfriends/players.json
+There is nothing else to set up. For German texts set `general.language: de`.
+After an update, new settings and texts are added to your files; your own
+changes stay as they are.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `/missing` | What you still need for the advancements with several parts |
+| `/missing quiet`, `/missing private` | Switches the line after progress off; hides what you have from others |
+| `/deathchest` | Where your death chests are, and how long they stay |
+| `/afk [reason]` | Marks you as AFK, or as back |
+| `/msg <player> <message>`, `/reply <message>` | Private messages; also `/tell`, `/whisper` and `/r` |
+| `/coords [player]` | Tells your coordinates to everyone, or to one player |
+| `/distance <player>` | How far away somebody in the same world is |
+| `/seen <player>` | When somebody was last online |
+| `/playtime [player]`, `/playtime top` | How long somebody has played; who has played the most |
+| `/deaths [player]`, `/deaths top` | How often somebody has died; who has died the most |
+| `/enderchest [player]` | A look into your ender chest or somebody else's; also `/ec` |
+| `/withfriends reload`, `/withfriends status` | Reads the files again; players online and how sleeping works; also `/wf` |
+
+If another plugin has a command of the same name, write `/withfriends:msg`,
+`/withfriends:ec` and so on.
+
+## Permissions
+
+| Permission | Default | Allows |
+|---|---|---|
+| `withfriends.admin` | operators | `/withfriends`, opening locked death chests |
+| `withfriends.enderchest` | everyone | `/enderchest` for your own ender chest |
+| `withfriends.enderchest.others` | everyone | Looking into the ender chests of others |
+| `withfriends.missing` | everyone | `/missing`, the line after progress, and being shown to friends |
+| `withfriends.sit` | everyone | Sitting on slabs and stairs |
+| `withfriends.<command>` | everyone | `afk`, `coords`, `deathchest`, `deaths`, `distance`, `msg` (with `/reply`), `playtime`, `seen` |
+
+## Settings
+
+`plugins/withfriends/config.yml` explains all of them. The ones most servers
+look at:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `features.<name>` | `true` | Switches each part on or off |
+| `general.language` | `en` | `en` or `de`; the texts are in `lang/` |
+| `sleep.mode` | `percent` | `percent`: `sleep.percent` (75) of the players; `fixed`: `sleep.fixed-players` |
+| `death-chest.mode` | `always` | `lava-only`: only when there is lava near the place of death |
+| `death-chest.persistence` | `permanent` | `timed`: the chest goes after `death-chest.expire-seconds` (600), and what is left drops |
+| `death-chest.owner-only` | `false` | Only the player who died can open the chest |
+| `deaths.display` | `tablist` | `tablist`, `scoreboard`, `both` or `none` |
+| `death-messages.show-cause` | `false` | `true` keeps Minecraft's message with the cause of death |
+| `afk.timeout-seconds` | `300` | After how long somebody is AFK |
+| `enderchest.allow-edit` | `false` | `true`: `/enderchest` can change your own chest, not only show it |
+| `missing.show-who-has-it` | `true` | `false` hides who has what, and deletes what was remembered |
+
+## Good to know
+
+- **Ender chests:** with the defaults everybody can look into everybody's ender
+  chest, but never take anything out. Take `withfriends.enderchest.others` away
+  to change that.
+- **`/missing` and friends who are offline:** the server only knows the
+  advancements of players who are online. withfriends remembers them from the
+  day you install it, so a friend shows up after their next visit.
+- **`/missing` on older versions:** a dialog on 1.21.7 and newer, a chest menu
+  before. Before 1.21.4 an advancement of a datapack that needs only one of its
+  parts is listed as if it needed all of them.
+- **Death chests from version 1.0.5** are only listed, not locked or removed:
+  they carry no mark.
+- **Vanished players** of other plugins are left out of lists and messages.
+
+## Files
+
+Everything is in `plugins/withfriends/`:
+
+| File | What is in it |
+|---|---|
+| `config.yml`, `lang/en.yml`, `lang/de.yml` | Settings and texts, in [MiniMessage](https://docs.papermc.io/adventure/minimessage/format/) format |
+| `players.json` | Deaths, playtime and when somebody was last online, by UUID |
+| `deathchests.json` | Where the death chests are, whose they are, and how long they stay |
+| `advancements.json` | What everybody has of the advancements with several parts; nothing about players who use `/missing private` |
+
+## Usage statistics
+
+withfriends reports anonymous usage statistics every 30 to 45 minutes: a random
+installation id, the versions of the plugin, Minecraft and Java, and the number
+of online and maximum players. No names, no chat, no addresses, no list of
+plugins. `telemetry.enabled: false` in the `config.yml` switches it off
+completely.
+The totals are [public](https://telemetry.0nicki.de/?plugin=withfriends).
+
+## Support
+
+Bugs and ideas: [issues](https://github.com/nicki41/withfriends/issues). What is
+new: [changelog](CHANGELOG.md).
+
+## Building
+
+```bash
+mvn package   # target/withfriends-<version>.jar
 ```
 
-The human-readable JSON format keeps player data correctly assigned even when a player changes their username.
-
-Active death chests (location, owner, and expiry time) are stored the same way in:
-
-```text
-plugins/withfriends/deathchests.json
-```
-
-so timed expiry and owner-only locks survive a server restart. The chest blocks themselves carry a mark, so that another chest at the same place is never locked or removed. Death chests from version 1.0.5 have no mark: they are only listed, as long as there is something in them.
-
-What players have of the advancements with several parts is stored in:
-
-```text
-plugins/withfriends/advancements.json
-```
-
-The server only knows this about players who are online, so the plugin remembers it from the moment it is installed: an offline friend shows up in `/missing` after their first visit since then. Nothing is stored about players who use `/missing private` or don't have the permission `withfriends.missing`, and `missing.show-who-has-it: false` deletes what is there about everyone. In a new world everyone starts from zero, here as well.
-
-## Compatibility
-
-`/missing` opens a dialog on Minecraft 1.21.7 and newer, and a chest menu on older versions. Before 1.21.4 the server does not tell plugins whether an advancement of a datapack needs all of its parts or just one, so it shows up in `/missing` with the first part a player has.
-
-Other plugins may already provide commands such as `/msg` or `/ec`. If a conflict occurs, use the namespaced command instead:
-
-```text
-/withfriends:msg
-/withfriends:ec
-```
-
-## Feature Requests
-
-New ideas and feature requests are always very welcome! If you have a suggestion for improving **withfriends**, feel free to [open an issue](https://github.com/nicki41/withfriends/issues) and share it.
-
-## Links
-
-* [Source code on GitHub](https://github.com/nicki41/withfriends)
-* [Report an issue or suggest a feature](https://github.com/nicki41/withfriends/issues)
+It needs Java 21 or newer and Maven.
 
 ## License
 
-**withfriends** is free and open-source software distributed under the [GNU General Public License v3.0](https://github.com/nicki41/withfriends/blob/master/LICENSE).
+[GNU GPL v3.0](LICENSE).
