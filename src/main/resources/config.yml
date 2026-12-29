@@ -2,8 +2,10 @@
 # withfriends configuration
 # All display text lives in the language files under lang/ (en.yml, de.yml),
 # selected below with general.language. This file only holds behavior and
-# formatting settings. Apply changes to any of them with /withfriends reload. Both use MiniMessage formatting:
+# formatting settings. Both use MiniMessage formatting:
 # https://docs.advntr.dev/minimessage/format.html
+# Apply changes with /withfriends reload. Settings that a new version adds are
+# written into these files by themselves.
 # ============================================================================
 
 general:

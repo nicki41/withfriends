@@ -1,7 +1,7 @@
 name: Build
 
-# Compiles and packages the plugin on every push and PR against master. Never
-# publishes anything - it only uploads the jar as a temporary, traceable
+# Compiles, tests and packages the plugin on every push and PR against master,
+# and checks the jar against every supported Paper version. Never publishes anything - it only uploads the jar as a temporary, traceable
 # Actions artifact. See release.yml and auto-release.yml for publishing.
 
 on:
@@ -32,8 +32,11 @@ jobs:
       - name: Build
         run: mvn -B package
 
+      - name: Check compatibility with every supported Paper version
+        run: bash .github/binary-check/check.sh
+
       - name: Upload jar
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: withfriends-jar
           path: target/withfriends-*.jar

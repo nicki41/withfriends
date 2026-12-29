@@ -2,7 +2,7 @@
   <img src="https://github.com/nicki41/withfriends/raw/master/assets/withfriends-logo.svg" alt="withfriends logo" width="140">
 </p>
 
-**withfriends** is a lightweight and fully configurable quality-of-life plugin designed for small and community-focused Minecraft servers. It enhances Minecraft with useful social features, clear player information, a flexible sleep system, and many other convenient additions.
+**withfriends** is a lightweight and fully configurable quality-of-life plugin designed for small and community-focused Minecraft servers. It adds useful social features, clear player information, a flexible sleep system, and many other convenient additions.
 
 Every module can be enabled or disabled independently in the `config.yml`. All text is fully translatable and ships with **English and German** out of the box - switch with a single setting.
 
@@ -23,25 +23,29 @@ Every module can be enabled or disabled independently in the `config.yml`. All t
 
 ### Communication and Coordinates
 
-* Private messages via `/msg`, shown identically to both sides as `[world] [sender -> recipient] "message"`
-* View your own or another player's playtime with `/playtime`
+* Private messages via `/msg`, shown identically to both sides as `[world] [sender -> recipient]: message`, and answered with `/r`
+* View your own or another player's playtime with `/playtime` and their deaths with `/deaths`
+* See who played or died the most with `/playtime top` and `/deaths top`
 * Check when a player was last online with `/seen`
 * Broadcast your coordinates or send them privately
 * Display the distance to another player in the same dimension
 * Optional chat formatting with world prefixes
 * Hover information for deaths and playtime
+* Mention a player with `@name` in chat: the name is highlighted and they hear a sound
 * Clickable coordinates in death messages with clipboard support
 * One consistent, colored world tag (e.g. a green "[Overworld]") used everywhere a world is shown: tab list, chat, `/coords`, `/msg`, and death messages
 
 ### AFK System
 
-AFK players are automatically detected and can be:
+AFK players are detected automatically, or say so themselves with `/afk` and an optional reason. They can be:
 
 * marked in the player list
 * excluded from sleep votes
 * protected from damage
 * protected from knockback
 * protected from being pushed around by mob or player collision
+
+The protections start a few seconds after a player's last action, so `/afk` is no way out of a fight.
 
 ### Flexible Sleep System
 
@@ -58,6 +62,9 @@ AFK players are automatically detected and can be:
 * Configurable persistence: permanent chests, or timed chests that expire with an advance warning
 * Optional owner-only access so only the player who died (and admins) can open it
 * Automatic double chests when an inventory doesn't fit into a single chest
+* Items of players who fall into the void are saved in a chest where they last stood
+* Safe from creepers, TNT and other explosions
+* `/deathchest` lists your chests with their coordinates and the time left
 * Chests are removed automatically once emptied
 
 ### Additional Quality-of-Life Features
@@ -73,15 +80,31 @@ AFK players are automatically detected and can be:
 | ------------------------- | ---------------------------------------------------- |
 | `/withfriends reload`     | Reloads the plugin configuration                     |
 | `/withfriends status`     | Shows the online player count and active sleep mode  |
+| `/afk [reason]`           | Marks you as AFK, or as back                         |
 | `/playtime [player]`      | Shows your own or another player's playtime          |
+| `/playtime top`           | Shows the players with the most playtime             |
+| `/deaths [player]`        | Shows your own or another player's deaths            |
+| `/deaths top`             | Shows the players with the most deaths               |
 | `/seen <player>`          | Shows when a player was last online                  |
 | `/coords [player]`        | Broadcasts coordinates or sends them privately       |
 | `/distance <player>`      | Shows the distance to a player in the same dimension |
 | `/msg <player> <message>` | Sends a formatted private message                    |
+| `/reply <message>`, `/r`  | Answers the last private message                     |
+| `/deathchest`             | Lists your death chests                              |
 | `/enderchest [player]`    | Opens your own or another player's Ender Chest (read-only for others) |
 | `/ec [player]`            | Shortcut for `/enderchest`                           |
 
-The `/withfriends reload` and `/withfriends status` commands require the `withfriends.admin` permission, which is granted to server operators by default.
+## Permissions
+
+Everyone may use everything by default. Take a permission away to change that.
+
+| Permission                      | Allows                                                        | Default   |
+| ------------------------------- | ------------------------------------------------------------- | --------- |
+| `withfriends.admin`             | `/withfriends reload` and `status`, opening locked death chests | operators |
+| `withfriends.enderchest`        | `/enderchest` for the own Ender Chest                         | everyone  |
+| `withfriends.enderchest.others` | looking into the Ender Chests of other players                | everyone  |
+| `withfriends.sit`               | sitting on slabs and stairs                                   | everyone  |
+| `withfriends.<command>`         | `afk`, `playtime`, `deaths`, `seen`, `coords`, `distance`, `msg` (with `/reply`), `deathchest` | everyone |
 
 ## Configuration
 
@@ -100,7 +123,9 @@ Available settings include:
 * AFK protection, including collision immunity
 * chat and player-list formatting
 
-After making changes, reload the configuration with `/withfriends reload`.
+After making changes, reload the configuration with `/withfriends reload`. After an update, new settings and texts are added to your files, your own changes stay as they are.
+
+The plugin sends anonymous usage statistics (plugin, Minecraft and Java version, player counts, a random installation id). `telemetry.enabled: false` switches them off completely.
 
 ## Installation
 
@@ -112,9 +137,9 @@ After making changes, reload the configuration with `/withfriends reload`.
 
 ## Requirements
 
-* **Minecraft:** Java Edition 26.3
-* **Server software:** Paper
-* **Java:** 25
+* **Minecraft:** Java Edition 1.21.1 to 26.3
+* **Server software:** Paper or Purpur
+* **Java:** 21 or newer (26.1 and newer need Java 25)
 
 ## Player Data
 
