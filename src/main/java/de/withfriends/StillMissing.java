@@ -31,6 +31,8 @@ import org.bukkit.inventory.ItemStack;
 final class StillMissing {
     private static final String PERMISSION = "withfriends.missing";
     private static final int NAMES_SHOWN = 2;
+    /** Asked only once: after a plugin manager has disabled the plugin, looking for a class fails. */
+    private static final boolean DIALOGS = hasDialogs();
 
     private final WithFriendsPlugin plugin;
     private final PlayerDataStore players;
@@ -47,7 +49,7 @@ final class StillMissing {
         this.players = players;
         memory = new AdvancementMemory(dataFile(plugin));
         partNames = new PartNames(PartNames::serverTextKey, (advancement, part) -> values().partName(advancement, part));
-        view = hasDialogs() ? new MissingDialog() : new MissingMenu.View();
+        view = DIALOGS ? new MissingDialog() : new MissingMenu.View();
     }
 
     private static Path dataFile(WithFriendsPlugin plugin) {
