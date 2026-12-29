@@ -20,6 +20,9 @@ join-summary:
 death:
   server: "<white>{player}</white><gray> died</gray>{location}"
   player: "<gray>You died.</gray>{location}"
+  # The two parts of {location}, as switched on in config.yml.
+  in-world: " <gray>in </gray>{world}"
+  at-coordinates: " <gray>at </gray><yellow>{coordinates}</yellow>"
 
 sleep:
   progress: "<white>{sleeping}/{required}</white><gray> players are sleeping. </gray><white>{remaining}</white><gray> remaining.</gray>"
@@ -27,25 +30,38 @@ sleep:
 
 afk:
   now: "<white>{player}</white><gray> is now AFK.</gray>"
+  now-reason: "<white>{player}</white><gray> is now AFK: </gray><white>{reason}</white>"
   back: "<white>{player}</white><gray> is back.</gray>"
   tab-suffix: " <gray>[AFK]</gray>"
 
 playtime: "<gray>Playtime of </gray><white>{player}</white><gray>:</gray> <white>{playtime}</white>"
+playtime-top: "<gray>Most playtime:</gray>"
+deaths-count: "<gray>Deaths of </gray><white>{player}</white><gray>:</gray> <white>{deaths}</white>"
+deaths-top: "<gray>Most deaths:</gray>"
+top-entry: "<gray>{rank}.</gray> <white>{player}</white> <gray>-</gray> <white>{value}</white>"
+top-empty: "<gray>There is nothing to show yet.</gray>"
 seen: "<white>{player}</white><gray> was last seen:</gray> <white>{last-seen}</white>"
 seen-online: "<white>{player}</white><gray> is online right now.</gray>"
+seen-unknown-time: "unknown"
 coords: "<white>{player}</white><gray>:</gray> <white>{coordinates}</white> {world}"
 coords-sent: "<gray>Coordinates sent to </gray><white>{player}</white><gray>.</gray>"
+copy-hover: "Click to copy the coordinates"
 distance: "<gray>Distance to </gray><white>{player}</white><gray>:</gray> <white>{distance} blocks</white>"
 distance-different-world: "<white>{player}</white><gray> is in another dimension.</gray>"
 
 # Shown identically to both the sender and the recipient of a /msg. {world} uses the same colored
 # tag as the tab list, chat and /coords.
 msg: "{world}<gray>[</gray><white>{sender}</white><gray> -> </gray><white>{recipient}</white><gray>]</gray><dark_gray>:</dark_gray> "
+# Added for the sender if the recipient is AFK.
+msg-afk: "<white>{player}</white><gray> is AFK and may not see this.</gray>"
+reply-nobody: "<gray>There is nobody to reply to.</gray>"
 
 command-disabled: "<red>This feature is currently disabled.</red>"
 player-not-found: "<gray>Player </gray><white>{player}</white><gray> was not found.</gray>"
 reload: "<green>Config reloaded.</green>"
 no-permission: "<red>You do not have permission to do that.</red>"
+players-only: "<red>Only players can use this command.</red>"
+usage: "<gray>Usage: </gray><white>{usage}</white>"
 status: "<gray>Online:</gray> <white>{online}</white> <dark_gray>|</dark_gray> <gray>Sleep mode:</gray> <white>{mode}</white>"
 
 death-chest:
@@ -53,6 +69,10 @@ death-chest:
   expired: "<gray>Your death chest at </gray><white>{coordinates}</white><gray> expired, its items dropped on the ground.</gray>"
   expire-warning: "<gray>Your death chest at </gray><white>{coordinates}</white><gray> will expire in </gray><white>{seconds}s</white><gray>!</gray>"
   no-space: "<red>No free spot was found for a death chest - your items dropped instead.</red>"
+  list: "<gray>Your death chests:</gray>"
+  list-entry: "<gray>-</gray> <white>{coordinates}</white> {world}"
+  list-entry-timed: "<gray>-</gray> <white>{coordinates}</white> {world}<gray>expires in </gray><white>{time}</white>"
+  list-empty: "<gray>You have no death chest.</gray>"
   locked: "<red>This death chest belongs to </red><white>{player}</white><red> - you may not open it.</red>"
 
 deaths:
@@ -68,3 +88,5 @@ worlds:
   overworld: "Overworld"
   nether: "Nether"
   end: "End"
+  # Extra worlds are shown with their folder name. Give them a nicer name here:
+  # farmworld: "Farm World"

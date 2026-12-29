@@ -1,35 +1,93 @@
 name: withfriends
 version: '${project.version}'
 main: de.withfriends.WithFriendsPlugin
-description: Join/Leave, Tablist, Nametag-Hearts und Sleep-Vote fuer Paper.
+description: Social quality-of-life features for servers played with friends - join messages, AFK, sleep vote, death chests and more.
 author: Nicki
-api-version: '26.3'
+website: https://github.com/nicki41/withfriends
+api-version: '1.21.1'
 commands:
   withfriends:
-    description: withfriends Verwaltung
+    description: Reload the configuration or show the status.
     usage: /withfriends <reload|status>
     aliases: [wf]
+  afk:
+    description: Mark yourself as away.
+    usage: /afk [reason]
+    permission: withfriends.afk
   playtime:
-    description: Show your or another player's playtime.
-    usage: /playtime [player]
+    description: Show your or another player's playtime, or the players with the most.
+    usage: /playtime [player|top]
+    permission: withfriends.playtime
+  deaths:
+    description: Show your or another player's deaths, or the players with the most.
+    usage: /deaths [player|top]
+    permission: withfriends.deaths
   seen:
     description: Show when a player was last online.
     usage: /seen <player>
+    permission: withfriends.seen
   coords:
     description: Share your coordinates.
     usage: /coords [player]
+    permission: withfriends.coords
   distance:
     description: Show your distance to a player.
     usage: /distance <player>
+    permission: withfriends.distance
   msg:
     description: Send a private message.
     usage: /msg <player> <message>
     aliases: [tell, whisper]
+    permission: withfriends.msg
+  reply:
+    description: Answer the last private message.
+    usage: /reply <message>
+    aliases: [r]
+    permission: withfriends.msg
   enderchest:
     description: Open your own or another player's Ender Chest (read-only for others).
     usage: /enderchest [player]
     aliases: [ec]
+    permission: withfriends.enderchest
+  deathchest:
+    description: Show where your death chests are.
+    usage: /deathchest
+    aliases: [deathchests]
+    permission: withfriends.deathchest
 permissions:
   withfriends.admin:
-    description: Erlaubt /withfriends reload und /withfriends status.
+    description: Allows /withfriends reload and status, and opening every death chest.
     default: op
+  withfriends.afk:
+    description: Allows /afk.
+    default: true
+  withfriends.playtime:
+    description: Allows /playtime.
+    default: true
+  withfriends.deaths:
+    description: Allows /deaths.
+    default: true
+  withfriends.seen:
+    description: Allows /seen.
+    default: true
+  withfriends.coords:
+    description: Allows /coords.
+    default: true
+  withfriends.distance:
+    description: Allows /distance.
+    default: true
+  withfriends.msg:
+    description: Allows /msg and /reply.
+    default: true
+  withfriends.enderchest:
+    description: Allows /enderchest for the own Ender Chest.
+    default: true
+  withfriends.enderchest.others:
+    description: Allows looking into the Ender Chests of other players.
+    default: true
+  withfriends.deathchest:
+    description: Allows /deathchest.
+    default: true
+  withfriends.sit:
+    description: Allows sitting on slabs and stairs.
+    default: true

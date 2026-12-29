@@ -10,15 +10,20 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.ToLongFunction;
+import org.bukkit.Statistic;
 import org.bukkit.entity.Player;
 
 final class PlayerDataStore {
     private static final Type JSON_TYPE = new TypeToken<Map<String, PlayerRecord>>() { }.getType();
+    private static final int TICKS_PER_SECOND = 20;
 
     private final Gson gson = new GsonBuilder().setPrettyPrinting().create();
     private final Path file;
@@ -47,7 +52,23 @@ final class PlayerDataStore {
                 }
             });
         } catch (IOException | RuntimeException exception) {
-            throw new IllegalStateException("Could not read players.json", exception);
+            throw new IllegalStateException("Could not read players.json" + keepBrokenFile(file), exception);
+        }
+    }
+
+    /**
+     * Moves a file that can't be read out of the way. The next save would overwrite it otherwise, and
+     * with it everything that could still be repaired by hand.
+     *
+     * @return the end of the log message
+     */
+    static String keepBrokenFile(Path file) {
+        Path backup = file.resolveSibling(file.getFileName() + ".broken-" + System.currentTimeMillis());
+        try {
+            Files.move(file, backup);
+            return " (kept as " + backup.getFileName() + ")";
+        } catch (IOException exception) {
+            return " (and could not keep a copy: " + exception.getMessage() + ")";
         }
     }
 
@@ -69,21 +90,36 @@ final class PlayerDataStore {
     }
 
     void joined(Player player) {
+        boolean known = players.containsKey(player.getUniqueId());
         PlayerRecord data = data(player.getUniqueId());
         data.name = player.getName();
         data.lastJoin = Instant.now().toString();
+        if (!known) {
+            // The server counted before this plugin did, continue from there.
+            data.deaths = player.getStatistic(Statistic.DEATHS);
+            data.playtimeSeconds = player.getStatistic(Statistic.PLAY_ONE_MINUTE) / TICKS_PER_SECOND;
+        }
         sessions.put(player.getUniqueId(), System.currentTimeMillis());
     }
 
     void left(Player player) {
-        addSessionTime(player.getUniqueId());
-        PlayerRecord data = data(player.getUniqueId());
-        data.name = player.getName();
-        data.lastSeen = Instant.now().toString();
+        endSession(player.getUniqueId());
+        data(player.getUniqueId()).name = player.getName();
     }
 
+    /** Ends the session of everyone who is still online when the server stops. */
     void closeSessions() {
-        sessions.keySet().forEach(this::addSessionTime);
+        sessions.keySet().forEach(this::endSession);
+    }
+
+    /** Adds the running sessions to the saved playtime, so that a crash costs a few minutes at most. */
+    void saveSessions() {
+        for (UUID uuid : sessions.keySet()) {
+            if (addSessionTime(uuid)) {
+                sessions.put(uuid, System.currentTimeMillis());
+            }
+        }
+        save();
     }
 
     int incrementDeaths(Player player) {
@@ -93,18 +129,36 @@ final class PlayerDataStore {
     }
 
     int deaths(UUID uuid) {
-        return data(uuid).deaths;
+        PlayerRecord data = players.get(uuid);
+        return data == null ? 0 : data.deaths;
     }
 
     long playtimeSeconds(UUID uuid) {
-        PlayerRecord data = data(uuid);
+        PlayerRecord data = players.get(uuid);
         Long started = sessions.get(uuid);
         long activeSession = started == null ? 0 : Math.max(0, (System.currentTimeMillis() - started) / 1000);
-        return data.playtimeSeconds + activeSession;
+        return (data == null ? 0 : data.playtimeSeconds) + activeSession;
     }
 
-    Optional<PlayerRecord> findByName(String name) {
-        return players.values().stream().filter(data -> data.name != null && data.name.equalsIgnoreCase(name)).findFirst();
+    /** The player with this name, online or not; the one seen last if the name changed hands. */
+    Optional<UUID> findByName(String name) {
+        return players.entrySet().stream()
+                .filter(entry -> entry.getValue().name != null && entry.getValue().name.equalsIgnoreCase(name))
+                .max(Comparator.comparing(entry -> entry.getValue().lastJoin == null ? "" : entry.getValue().lastJoin))
+                .map(Map.Entry::getKey);
+    }
+
+    /** The players with the highest values above zero, highest first. */
+    List<TopEntry> top(ToLongFunction<UUID> value, int limit) {
+        return players.entrySet().stream()
+                .map(entry -> new TopEntry(entry.getValue().name, value.applyAsLong(entry.getKey())))
+                .filter(entry -> entry.value() > 0 && entry.name() != null)
+                .sorted(Comparator.comparingLong(TopEntry::value).reversed().thenComparing(TopEntry::name))
+                .limit(limit)
+                .toList();
+    }
+
+    record TopEntry(String name, long value) {
     }
 
     PlayerRecord data(UUID uuid) {
@@ -119,10 +173,17 @@ final class PlayerDataStore {
         String lastSeen;
     }
 
-    private void addSessionTime(UUID uuid) {
+    private void endSession(UUID uuid) {
+        addSessionTime(uuid);
+        data(uuid).lastSeen = Instant.now().toString();
+    }
+
+    private boolean addSessionTime(UUID uuid) {
         Long started = sessions.remove(uuid);
-        if (started != null) {
-            data(uuid).playtimeSeconds += Math.max(0, (System.currentTimeMillis() - started) / 1000);
+        if (started == null) {
+            return false;
         }
+        data(uuid).playtimeSeconds += Math.max(0, (System.currentTimeMillis() - started) / 1000);
+        return true;
     }
 }

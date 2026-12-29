@@ -15,7 +15,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -24,10 +23,15 @@ import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.Chest;
 import org.bukkit.block.DoubleChest;
+import org.bukkit.block.data.Levelled;
+import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.Player;
+import org.bukkit.event.Cancellable;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.inventory.InventoryMoveItemEvent;
 import org.bukkit.event.inventory.InventoryOpenEvent;
+import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
@@ -40,14 +44,18 @@ import org.bukkit.scheduler.BukkitTask;
 final class DeathChestManager {
     private static final Type JSON_TYPE = new TypeToken<Map<String, ChestRecord>>() { }.getType();
     private static final BlockFace[] HORIZONTAL_FACES = {BlockFace.NORTH, BlockFace.SOUTH, BlockFace.EAST, BlockFace.WEST};
+    private static final int SINGLE_CHEST_SIZE = 27;
 
     private final WithFriendsPlugin plugin;
     private final Gson gson = new GsonBuilder().setPrettyPrinting().create();
     private final Path file;
-    private final Map<String, ChestRecord> records = new ConcurrentHashMap<>();
-    private final Map<String, String> secondaryIndex = new ConcurrentHashMap<>();
-    private final Map<String, BukkitTask> expiryTasks = new ConcurrentHashMap<>();
-    private final Map<String, BukkitTask> warningTasks = new ConcurrentHashMap<>();
+    private final Map<String, ChestRecord> records = new HashMap<>();
+    /** The other half of double chests: its position to the key of the record. */
+    private final Map<String, String> secondaryIndex = new HashMap<>();
+    private final Map<String, BukkitTask> expiryTasks = new HashMap<>();
+    private final Map<String, BukkitTask> warningTasks = new HashMap<>();
+    /** Where every online player last stood on solid ground. */
+    private final Map<UUID, Location> lastGround = new HashMap<>();
 
     DeathChestManager(WithFriendsPlugin plugin) {
         this.plugin = plugin;
@@ -66,12 +74,12 @@ final class DeathChestManager {
             }
             long now = System.currentTimeMillis();
             loaded.forEach((key, record) -> {
-                if (record == null || record.world == null) {
+                if (record == null || record.world == null || record.ownerId == null) {
                     return;
                 }
                 records.put(key, record);
-                if (record.x2 != Integer.MIN_VALUE) {
-                    secondaryIndex.put(record.world + "," + record.x2 + "," + record.y2 + "," + record.z2, key);
+                if (record.hasSecondary()) {
+                    secondaryIndex.put(record.secondaryKey(), key);
                 }
                 if (record.expireAt > 0) {
                     long remaining = Math.max(0, record.expireAt - now);
@@ -79,16 +87,15 @@ final class DeathChestManager {
                 }
             });
         } catch (IOException | RuntimeException exception) {
-            plugin.getLogger().warning("Could not read deathchests.json: " + exception.getMessage());
+            plugin.getLogger().warning("Could not read deathchests.json" + PlayerDataStore.keepBrokenFile(file) + ": " + exception.getMessage());
         }
     }
 
     void save() {
         try {
             Files.createDirectories(file.getParent());
-            Map<String, ChestRecord> serializable = new HashMap<>(records);
             Path temporary = file.resolveSibling(file.getFileName() + ".tmp");
-            Files.writeString(temporary, gson.toJson(serializable), StandardCharsets.UTF_8);
+            Files.writeString(temporary, gson.toJson(records), StandardCharsets.UTF_8);
             try {
                 Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             } catch (IOException ignored) {
@@ -99,70 +106,152 @@ final class DeathChestManager {
         }
     }
 
+    /** Remembers where players stand, for those who fall into the void. Runs every second. */
+    void trackGround() {
+        if (!plugin.configValues().enabled("death-chest") || !plugin.configValues().deathChestVoidRescue()) {
+            lastGround.clear();
+            return;
+        }
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            if (!player.isFlying() && !player.isDead()
+                    && player.getLocation().subtract(0, 0.5, 0).getBlock().isSolid()) {
+                lastGround.put(player.getUniqueId(), player.getLocation());
+            }
+        }
+    }
+
+    void left(Player player) {
+        lastGround.remove(player.getUniqueId());
+    }
+
     void handleDeath(PlayerDeathEvent event) {
-        if (event.getDrops().isEmpty()) {
+        if (event.getKeepInventory() || event.getDrops().isEmpty()) {
             return;
         }
         ConfigValues values = plugin.configValues();
         Player player = event.getEntity();
-        Location deathLocation = player.getLocation();
-        if (values.deathChestMode().equals("lava-only") && !hasLavaNearby(deathLocation, values.deathChestLavaRadius())) {
+        Location chestLocation = chestLocation(player, values);
+        if (chestLocation == null) {
             return;
         }
 
-        List<ItemStack> items = new ArrayList<>(event.getDrops());
-        boolean needsDouble = items.size() > 27;
-        Placement placement = findPlacement(deathLocation, needsDouble, Math.max(1, values.deathChestSearchRadius()));
-        if (placement == null) {
+        List<ItemStack> items = event.getDrops().stream().filter(item -> item != null && !item.isEmpty()).toList();
+        Placement placement = findPlacement(chestLocation, items.size() > SINGLE_CHEST_SIZE, values.deathChestSearchRadius(),
+                horizontalFacing(player));
+        Inventory inventory = placement == null ? null : placeChests(placement);
+        if (inventory == null) {
             player.sendMessage(values.message("death-chest.no-space",
                     "<red>No free spot was found for a death chest - your items dropped instead.</red>", Map.of()));
             return;
         }
 
+        // Only now that the chest is really there: whatever it does not take stays a regular drop.
         event.getDrops().clear();
-        Inventory inventory = placeChests(placement, horizontalFacing(player));
-        List<ItemStack> overflow = new ArrayList<>();
         for (ItemStack item : items) {
-            if (item == null || item.getType() == Material.AIR) {
-                continue;
-            }
-            overflow.addAll(inventory.addItem(item).values());
-        }
-        Block primary = placement.primary();
-        for (ItemStack item : overflow) {
-            primary.getWorld().dropItemNaturally(primary.getLocation(), item);
+            event.getDrops().addAll(inventory.addItem(item).values());
         }
 
         registerChest(placement, player, values);
 
-        Map<String, String> placeholders = new HashMap<>();
-        placeholders.put("coordinates", primary.getX() + " " + primary.getY() + " " + primary.getZ());
-        placeholders.put("world", worldTagText(primary.getWorld()));
+        Block primary = placement.primary();
         player.sendMessage(values.message("death-chest.placed",
                 "<gray>[</gray><gold>⛃</gold><gray>]</gray> <gray>Your items were placed in a chest at </gray><yellow>{coordinates}</yellow> {world}",
-                placeholders, false));
+                Map.of("coordinates", primary.getX() + " " + primary.getY() + " " + primary.getZ(),
+                        "world", plugin.worldTagText(primary.getWorld())), false));
+    }
+
+    /** Where the chest for this death belongs, or null if the items are to drop as usual. */
+    private Location chestLocation(Player player, ConfigValues values) {
+        Location death = player.getLocation();
+        if (death.getY() < death.getWorld().getMinHeight()) {
+            Location ground = lastGround.get(player.getUniqueId());
+            boolean known = ground != null && death.getWorld().equals(ground.getWorld());
+            return values.deathChestVoidRescue() && known ? ground : null;
+        }
+        if (values.deathChestMode().equals("lava-only") && !hasLavaNearby(death, values.deathChestLavaRadius())) {
+            return null;
+        }
+        return death;
+    }
+
+    /** The death chest at this block, or null if there is none. */
+    private ChestRecord recordAt(Block block) {
+        String key = keyAt(block);
+        return key == null ? null : records.get(key);
+    }
+
+    private String keyAt(Block block) {
+        if (records.isEmpty()) {
+            return null;
+        }
+        String key = key(block);
+        return records.containsKey(key) ? key : secondaryIndex.get(key);
+    }
+
+    private boolean mayUse(ChestRecord record, Player player) {
+        return !plugin.configValues().deathChestOwnerOnly() || record.ownerId.equals(player.getUniqueId().toString())
+                || player.hasPermission(WithFriendsPlugin.ADMIN_PERMISSION);
+    }
+
+    private void denyIfLocked(ChestRecord record, Player player, Cancellable event) {
+        if (record != null && !mayUse(record, player)) {
+            event.setCancelled(true);
+            player.sendMessage(plugin.configValues().message("death-chest.locked",
+                    "<red>This death chest belongs to </red><white>{player}</white><red> - you may not open it.</red>",
+                    Map.of("player", String.valueOf(record.ownerName))));
+        }
     }
 
     void onInventoryOpen(InventoryOpenEvent event) {
-        if (!plugin.configValues().deathChestOwnerOnly()) {
-            return;
+        if (event.getPlayer() instanceof Player player) {
+            String key = trackedKeyFor(event.getInventory().getHolder());
+            denyIfLocked(key == null ? null : records.get(key), player, event);
         }
-        if (!(event.getPlayer() instanceof Player player)) {
-            return;
+    }
+
+    /** Breaking a locked chest would drop its items for everyone. */
+    void onBreak(Block block, Player player, Cancellable event) {
+        denyIfLocked(recordAt(block), player, event);
+    }
+
+    /** Hoppers would empty a locked chest. */
+    void onItemMove(InventoryMoveItemEvent event) {
+        if (!records.isEmpty() && event.getSource().getType() == InventoryType.CHEST && plugin.configValues().deathChestOwnerOnly()
+                && trackedKeyFor(event.getSource().getHolder()) != null) {
+            event.setCancelled(true);
         }
-        String key = trackedKeyFor(event.getInventory().getHolder());
+    }
+
+    /** Keeps death chests out of the blocks an explosion destroys. */
+    void onExplosion(List<Block> blocks) {
+        if (!records.isEmpty() && plugin.configValues().deathChestExplosionProof()) {
+            blocks.removeIf(block -> keyAt(block) != null);
+        }
+    }
+
+    /**
+     * A chest block that was broken, blown up or replaced is no death chest any more - a chest that is
+     * placed there later belongs to someone else. The other half of a double chest stays one.
+     */
+    void onBlockGone(Block block) {
+        String key = keyAt(block);
         if (key == null) {
             return;
         }
-        ChestRecord record = records.get(key);
-        if (record == null || record.ownerId.equals(player.getUniqueId().toString())
-                || player.hasPermission(WithFriendsPlugin.ADMIN_PERMISSION)) {
-            return;
+        ChestRecord record = forget(key);
+        if (record.hasSecondary()) {
+            if (key.equals(key(block))) {
+                record.x = record.x2;
+                record.y = record.y2;
+                record.z = record.z2;
+            }
+            record.x2 = Integer.MIN_VALUE;
+            records.put(record.key(), record);
+            if (record.expireAt > 0) {
+                scheduleExpiry(record.key(), Math.max(0, record.expireAt - System.currentTimeMillis()));
+            }
         }
-        event.setCancelled(true);
-        player.sendMessage(plugin.configValues().message("death-chest.locked",
-                "<red>This death chest belongs to </red><white>{player}</white><red> - you may not open it.</red>",
-                Map.of("player", record.ownerName)));
+        save();
     }
 
     void onInventoryClose(InventoryCloseEvent event) {
@@ -170,13 +259,21 @@ final class DeathChestManager {
             return;
         }
         String key = trackedKeyFor(event.getInventory().getHolder());
-        if (key == null) {
-            return;
+        ChestRecord record = key == null ? null : records.get(key);
+        // Both halves: up to version 1.0.5 they were two separate chests.
+        if (record != null && chestsOf(record).stream().allMatch(chest -> chest.getBlockInventory().isEmpty())) {
+            forget(key);
+            removeChests(record);
+            save();
         }
-        ChestRecord record = records.get(key);
-        if (record != null && isEmpty(event.getInventory())) {
-            removeTrackedChest(key, record);
-        }
+    }
+
+    /** The death chests of a player, newest first. */
+    List<ChestRecord> chestsOf(UUID owner) {
+        return records.values().stream()
+                .filter(record -> record.ownerId.equals(owner.toString()))
+                .sorted(Comparator.comparingLong((ChestRecord record) -> record.createdAt).reversed())
+                .toList();
     }
 
     private void registerChest(Placement placement, Player player, ConfigValues values) {
@@ -196,212 +293,190 @@ final class DeathChestManager {
         record.ownerName = player.getName();
         record.createdAt = System.currentTimeMillis();
 
-        String key = key(primary.getLocation());
+        String key = record.key();
+        long expireMillis = Math.max(1, values.deathChestExpireSeconds()) * 1000L;
         boolean timed = values.deathChestPersistence().equals("timed");
-        int expireSeconds = Math.max(1, values.deathChestExpireSeconds());
-        record.expireAt = timed ? record.createdAt + expireSeconds * 1000L : 0L;
+        record.expireAt = timed ? record.createdAt + expireMillis : 0L;
 
         records.put(key, record);
-        if (placement.secondary() != null) {
-            secondaryIndex.put(key(placement.secondary().getLocation()), key);
+        if (record.hasSecondary()) {
+            secondaryIndex.put(record.secondaryKey(), key);
         }
         save();
-
         if (timed) {
-            scheduleExpiry(key, expireSeconds * 1000L);
-            int warnSeconds = values.deathChestWarnBeforeExpireSeconds();
-            if (warnSeconds > 0 && warnSeconds < expireSeconds) {
-                scheduleWarning(key, (expireSeconds - warnSeconds) * 1000L, warnSeconds);
-            }
+            scheduleExpiry(key, expireMillis);
         }
     }
 
+    /** Schedules the end of a timed chest and the warning before it, if there is still time for one. */
     private void scheduleExpiry(String key, long delayMillis) {
         if (!records.containsKey(key)) {
             return;
         }
-        long ticks = Math.max(1, delayMillis / 50L);
-        expiryTasks.put(key, Bukkit.getScheduler().runTaskLater(plugin, () -> expireChest(key), ticks));
+        expiryTasks.put(key, Bukkit.getScheduler().runTaskLater(plugin, () -> expireChest(key), ticks(delayMillis)));
+        int warnSeconds = plugin.configValues().deathChestWarnBeforeExpireSeconds();
+        long warnDelay = delayMillis - warnSeconds * 1000L;
+        if (warnSeconds > 0 && warnDelay > 0) {
+            warningTasks.put(key, Bukkit.getScheduler().runTaskLater(plugin, () -> sendExpireWarning(key, warnSeconds), ticks(warnDelay)));
+        }
     }
 
-    private void scheduleWarning(String key, long delayMillis, int warnSeconds) {
-        long ticks = Math.max(1, delayMillis / 50L);
-        warningTasks.put(key, Bukkit.getScheduler().runTaskLater(plugin, () -> sendExpireWarning(key, warnSeconds), ticks));
+    private static long ticks(long millis) {
+        return Math.max(1, millis / 50L);
     }
 
     private void sendExpireWarning(String key, int warnSeconds) {
         warningTasks.remove(key);
         ChestRecord record = records.get(key);
         Player owner = record == null ? null : Bukkit.getPlayer(UUID.fromString(record.ownerId));
-        if (owner == null) {
-            return;
+        if (owner != null) {
+            owner.sendMessage(plugin.configValues().message("death-chest.expire-warning",
+                    "<gray>[</gray><gold>⛃</gold><gray>]</gray> <gray>Your death chest at </gray><yellow>{coordinates}</yellow><gray> will expire in </gray><yellow>{seconds}s</yellow><gray>!</gray>",
+                    Map.of("coordinates", record.coordinates(), "seconds", String.valueOf(warnSeconds)), false));
         }
-        Map<String, String> placeholders = new HashMap<>();
-        placeholders.put("coordinates", record.x + " " + record.y + " " + record.z);
-        placeholders.put("seconds", String.valueOf(warnSeconds));
-        owner.sendMessage(plugin.configValues().message("death-chest.expire-warning",
-                "<gray>[</gray><gold>⛃</gold><gray>]</gray> <gray>Your death chest at </gray><yellow>{coordinates}</yellow><gray> will expire in </gray><yellow>{seconds}s</yellow><gray>!</gray>",
-                placeholders, false));
     }
 
     private void expireChest(String key) {
-        ChestRecord record = records.remove(key);
-        cancelTasks(key);
+        ChestRecord record = forget(key);
         if (record == null) {
             return;
         }
-        World world = Bukkit.getWorld(record.world);
-        if (world != null) {
-            Block primary = world.getBlockAt(record.x, record.y, record.z);
-            if (primary.getState() instanceof Chest chest) {
-                for (ItemStack item : chest.getInventory().getContents()) {
-                    if (item != null && item.getType() != Material.AIR) {
-                        world.dropItemNaturally(primary.getLocation(), item);
-                    }
+        for (Chest chest : chestsOf(record)) {
+            Inventory inventory = chest.getBlockInventory();
+            // Nobody may still take an item out that also drops.
+            List.copyOf(chest.getInventory().getViewers()).forEach(HumanEntity::closeInventory);
+            for (ItemStack item : inventory.getContents()) {
+                if (item != null && !item.isEmpty()) {
+                    chest.getWorld().dropItemNaturally(chest.getLocation().add(0.5, 0.5, 0.5), item);
                 }
             }
-            removeChestBlock(primary);
-            if (record.x2 != Integer.MIN_VALUE) {
-                Block secondary = world.getBlockAt(record.x2, record.y2, record.z2);
-                removeChestBlock(secondary);
-                secondaryIndex.remove(key(secondary.getLocation()));
-            }
+            inventory.clear();
         }
-        notifyOwnerExpired(record);
+        removeChests(record);
         save();
-    }
 
-    private void notifyOwnerExpired(ChestRecord record) {
         Player owner = Bukkit.getPlayer(UUID.fromString(record.ownerId));
-        if (owner == null) {
-            return;
+        if (owner != null) {
+            owner.sendMessage(plugin.configValues().message("death-chest.expired",
+                    "<gray>[</gray><gold>⛃</gold><gray>]</gray> <gray>Your death chest at </gray><yellow>{coordinates}</yellow><gray> expired, its items dropped on the ground.</gray>",
+                    Map.of("coordinates", record.coordinates()), false));
         }
-        Map<String, String> placeholders = new HashMap<>();
-        placeholders.put("coordinates", record.x + " " + record.y + " " + record.z);
-        owner.sendMessage(plugin.configValues().message("death-chest.expired",
-                "<gray>[</gray><gold>⛃</gold><gray>]</gray> <gray>Your death chest at </gray><yellow>{coordinates}</yellow><gray> expired, its items dropped on the ground.</gray>",
-                placeholders, false));
     }
 
-    private void removeTrackedChest(String key, ChestRecord record) {
-        records.remove(key);
-        cancelTasks(key);
+    /** Stops tracking a chest; its blocks are not touched. */
+    private ChestRecord forget(String key) {
+        ChestRecord record = records.remove(key);
+        if (record != null && record.hasSecondary()) {
+            secondaryIndex.remove(record.secondaryKey());
+        }
+        cancel(expiryTasks.remove(key));
+        cancel(warningTasks.remove(key));
+        return record;
+    }
+
+    private static void cancel(BukkitTask task) {
+        if (task != null) {
+            task.cancel();
+        }
+    }
+
+    /** The one or two chest blocks of a record that still exist. */
+    private static List<Chest> chestsOf(ChestRecord record) {
+        List<Chest> chests = new ArrayList<>();
         World world = Bukkit.getWorld(record.world);
         if (world != null) {
-            removeChestBlock(world.getBlockAt(record.x, record.y, record.z));
-            if (record.x2 != Integer.MIN_VALUE) {
-                Block secondary = world.getBlockAt(record.x2, record.y2, record.z2);
-                removeChestBlock(secondary);
-                secondaryIndex.remove(key(secondary.getLocation()));
+            if (world.getBlockAt(record.x, record.y, record.z).getState() instanceof Chest chest) {
+                chests.add(chest);
+            }
+            if (record.hasSecondary() && world.getBlockAt(record.x2, record.y2, record.z2).getState() instanceof Chest chest) {
+                chests.add(chest);
             }
         }
-        save();
+        return chests;
     }
 
-    private void cancelTasks(String key) {
-        BukkitTask expiry = expiryTasks.remove(key);
-        if (expiry != null) {
-            expiry.cancel();
-        }
-        BukkitTask warning = warningTasks.remove(key);
-        if (warning != null) {
-            warning.cancel();
-        }
-    }
-
-    private void removeChestBlock(Block block) {
-        if (block.getType() == Material.CHEST) {
-            block.setType(Material.AIR, false);
+    private static void removeChests(ChestRecord record) {
+        for (Chest chest : chestsOf(record)) {
+            boolean inWater = ((org.bukkit.block.data.type.Chest) chest.getBlockData()).isWaterlogged();
+            chest.getBlock().setType(inWater ? Material.WATER : Material.AIR);
         }
     }
 
     private String trackedKeyFor(InventoryHolder holder) {
-        for (Location location : holderLocations(holder)) {
-            String key = key(location);
-            if (records.containsKey(key)) {
-                return key;
-            }
-            String primaryKey = secondaryIndex.get(key);
-            if (primaryKey != null) {
-                return primaryKey;
-            }
+        if (records.isEmpty()) {
+            return null;
+        }
+        if (holder instanceof Chest chest) {
+            return keyAt(chest.getBlock());
+        }
+        if (holder instanceof DoubleChest doubleChest) {
+            String left = doubleChest.getLeftSide() instanceof Chest chest ? keyAt(chest.getBlock()) : null;
+            return left != null || !(doubleChest.getRightSide() instanceof Chest right) ? left : keyAt(right.getBlock());
         }
         return null;
     }
 
-    private List<Location> holderLocations(InventoryHolder holder) {
-        if (holder instanceof Chest chest) {
-            return List.of(chest.getLocation());
-        }
-        if (holder instanceof DoubleChest doubleChest) {
-            List<Location> locations = new ArrayList<>();
-            if (doubleChest.getLeftSide() instanceof Chest left) {
-                locations.add(left.getLocation());
-            }
-            if (doubleChest.getRightSide() instanceof Chest right) {
-                locations.add(right.getLocation());
-            }
-            return locations;
-        }
-        return List.of();
-    }
-
-    private boolean isEmpty(Inventory inventory) {
-        for (ItemStack item : inventory.getContents()) {
-            if (item != null && item.getType() != Material.AIR) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private Placement findPlacement(Location deathLocation, boolean needsDouble, int radius) {
-        Block origin = deathLocation.getBlock();
+    private Placement findPlacement(Location location, boolean needsDouble, int radius, BlockFace preferredFacing) {
+        Block origin = location.getBlock();
         List<Block> candidates = new ArrayList<>();
         for (int dx = -radius; dx <= radius; dx++) {
             for (int dy = -radius; dy <= radius; dy++) {
                 for (int dz = -radius; dz <= radius; dz++) {
-                    candidates.add(origin.getRelative(dx, dy, dz));
-                }
-            }
-        }
-        candidates.sort(Comparator.comparingDouble(block -> block.getLocation().distanceSquared(deathLocation)));
-
-        if (needsDouble) {
-            for (Block candidate : candidates) {
-                if (!isReplaceable(candidate)) {
-                    continue;
-                }
-                for (BlockFace face : HORIZONTAL_FACES) {
-                    Block neighbor = candidate.getRelative(face);
-                    if (isReplaceable(neighbor)) {
-                        return new Placement(candidate, neighbor);
+                    Block block = origin.getRelative(dx, dy, dz);
+                    if (isFree(block)) {
+                        candidates.add(block);
                     }
                 }
             }
         }
-        for (Block candidate : candidates) {
-            if (isReplaceable(candidate)) {
-                return new Placement(candidate, null);
+        candidates.sort(Comparator.comparingDouble(block -> block.getLocation().distanceSquared(location)));
+
+        if (needsDouble) {
+            for (Block candidate : candidates) {
+                for (BlockFace face : HORIZONTAL_FACES) {
+                    Block neighbor = candidate.getRelative(face);
+                    if (isFree(neighbor)) {
+                        return new Placement(candidate, neighbor, doubleChestFacing(face, preferredFacing));
+                    }
+                }
             }
         }
-        return null;
+        return candidates.isEmpty() ? null : new Placement(candidates.getFirst(), null, preferredFacing);
     }
 
-    private boolean isReplaceable(Block block) {
-        return block.getType().isAir() || block.isLiquid();
+    private static boolean isFree(Block block) {
+        World world = block.getWorld();
+        return block.getY() >= world.getMinHeight() && block.getY() < world.getMaxHeight()
+                && (block.getType().isAir() || block.isLiquid())
+                && world.getWorldBorder().isInside(block.getLocation());
     }
 
-    private boolean hasLavaNearby(Location location, int radius) {
-        World world = location.getWorld();
-        if (world == null) {
-            return false;
-        }
-        int r = Math.max(0, radius);
+    /** The two halves of a double chest are beside each other, so it faces across that direction. */
+    static BlockFace doubleChestFacing(BlockFace towardsSecondary, BlockFace preferred) {
+        boolean sameAxis = preferred == towardsSecondary || preferred == towardsSecondary.getOppositeFace();
+        return sameAxis ? clockwise(preferred) : preferred;
+    }
+
+    /** Which half the first chest is: the other one of a LEFT half is clockwise from where the chest faces. */
+    static org.bukkit.block.data.type.Chest.Type primaryType(BlockFace facing, BlockFace towardsSecondary) {
+        return clockwise(facing) == towardsSecondary
+                ? org.bukkit.block.data.type.Chest.Type.LEFT : org.bukkit.block.data.type.Chest.Type.RIGHT;
+    }
+
+    private static BlockFace clockwise(BlockFace face) {
+        return switch (face) {
+            case NORTH -> BlockFace.EAST;
+            case EAST -> BlockFace.SOUTH;
+            case SOUTH -> BlockFace.WEST;
+            default -> BlockFace.NORTH;
+        };
+    }
+
+    private static boolean hasLavaNearby(Location location, int radius) {
         Block center = location.getBlock();
-        for (int dx = -r; dx <= r; dx++) {
-            for (int dy = -r; dy <= r; dy++) {
-                for (int dz = -r; dz <= r; dz++) {
+        for (int dx = -radius; dx <= radius; dx++) {
+            for (int dy = -radius; dy <= radius; dy++) {
+                for (int dz = -radius; dz <= radius; dz++) {
                     if (center.getRelative(dx, dy, dz).getType() == Material.LAVA) {
                         return true;
                     }
@@ -411,23 +486,35 @@ final class DeathChestManager {
         return false;
     }
 
-    private Inventory placeChests(Placement placement, BlockFace facing) {
-        placeChestBlock(placement.primary(), facing);
-        if (placement.secondary() != null) {
-            placeChestBlock(placement.secondary(), facing);
+    /** Places the chest and returns its inventory, or null if the server did not let it be placed. */
+    private static Inventory placeChests(Placement placement) {
+        Block primary = placement.primary();
+        Block secondary = placement.secondary();
+        if (secondary == null) {
+            placeChestBlock(primary, placement.facing(), org.bukkit.block.data.type.Chest.Type.SINGLE);
+        } else {
+            BlockFace towardsSecondary = primary.getFace(secondary);
+            boolean left = primaryType(placement.facing(), towardsSecondary) == org.bukkit.block.data.type.Chest.Type.LEFT;
+            placeChestBlock(primary, placement.facing(), left
+                    ? org.bukkit.block.data.type.Chest.Type.LEFT : org.bukkit.block.data.type.Chest.Type.RIGHT);
+            placeChestBlock(secondary, placement.facing(), left
+                    ? org.bukkit.block.data.type.Chest.Type.RIGHT : org.bukkit.block.data.type.Chest.Type.LEFT);
         }
-        return ((Chest) placement.primary().getState()).getInventory();
+        return primary.getState() instanceof Chest chest ? chest.getInventory() : null;
     }
 
-    private void placeChestBlock(Block block, BlockFace facing) {
-        block.setType(Material.CHEST, false);
-        if (block.getBlockData() instanceof org.bukkit.block.data.type.Chest chestData) {
-            chestData.setFacing(facing);
-            block.setBlockData(chestData, false);
-        }
+    private static void placeChestBlock(Block block, BlockFace facing, org.bukkit.block.data.type.Chest.Type type) {
+        boolean inWater = block.getType() == Material.WATER
+                && block.getBlockData() instanceof Levelled water && water.getLevel() == 0;
+        var data = (org.bukkit.block.data.type.Chest) Material.CHEST.createBlockData();
+        data.setFacing(facing);
+        data.setType(type);
+        data.setWaterlogged(inWater);
+        // Without physics: the neighbours of the first half would turn it into a single chest again.
+        block.setBlockData(data, false);
     }
 
-    private BlockFace horizontalFacing(Player player) {
+    private static BlockFace horizontalFacing(Player player) {
         float yaw = (player.getLocation().getYaw() % 360 + 360) % 360;
         if (yaw >= 45 && yaw < 135) {
             return BlockFace.WEST;
@@ -441,15 +528,15 @@ final class DeathChestManager {
         return BlockFace.SOUTH;
     }
 
-    private String worldTagText(World world) {
-        return plugin.configValues().worldTagText(plugin.worldKey(world), world.getName());
+    private static String key(Block block) {
+        return key(block.getWorld().getName(), block.getX(), block.getY(), block.getZ());
     }
 
-    private String key(Location location) {
-        return location.getWorld().getName() + "," + location.getBlockX() + "," + location.getBlockY() + "," + location.getBlockZ();
+    private static String key(String world, int x, int y, int z) {
+        return world + "," + x + "," + y + "," + z;
     }
 
-    private record Placement(Block primary, Block secondary) {
+    private record Placement(Block primary, Block secondary, BlockFace facing) {
     }
 
     static final class ChestRecord {
@@ -464,5 +551,21 @@ final class DeathChestManager {
         String ownerName;
         long createdAt;
         long expireAt;
+
+        String key() {
+            return DeathChestManager.key(world, x, y, z);
+        }
+
+        boolean hasSecondary() {
+            return x2 != Integer.MIN_VALUE;
+        }
+
+        String secondaryKey() {
+            return DeathChestManager.key(world, x2, y2, z2);
+        }
+
+        String coordinates() {
+            return x + " " + y + " " + z;
+        }
     }
 }
