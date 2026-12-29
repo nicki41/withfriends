@@ -29,12 +29,13 @@ Existing configs, language files and player data keep working; new settings are 
 
 - All items were lost when a player died in the void with death chests switched on.
 - Large inventories got two single chests next to each other instead of a double chest. What did not
-  fit into the first one was dropped, and lost when a timed chest expired.
+  fit into the first one was dropped on the ground.
 - Items were doubled when another plugin or a setting let players keep their inventory after the
   death chest was filled, and deaths cancelled by other plugins were counted.
 - Death chests with `owner-only` could be broken or emptied with a hopper by everyone. A chest placed
   later at the same spot was locked, or removed when the old one expired.
-- Items could be doubled while an editable Ender Chest was open during a restart or `/reload`.
+- An editable Ender Chest opened with `/ec` was a copy that was only saved when it was closed. It is
+  the real one now.
 - `players.json` and `deathchests.json` were overwritten with empty data if they could not be read. The
   broken file is kept now.
 - Players stayed without collision after a crash while they were AFK, and were taken out of the

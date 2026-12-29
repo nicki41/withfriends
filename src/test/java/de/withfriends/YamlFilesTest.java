@@ -3,14 +3,20 @@ package de.withfriends;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.plugin.Plugin;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -85,6 +91,16 @@ class YamlFilesTest {
         YamlConfiguration yaml = YamlFiles.loadAndComplete(file, BUNDLED, warnings::add).orElseThrow();
 
         assertEquals("false", yaml.getString("sleep"));
+    }
+
+    /** Plugin managers disable and enable plugins without loading them again; their jar is closed then. */
+    @Test
+    void bundledTextsAreStillKnownWhenTheJarIsClosed() {
+        Plugin plugin = mock(Plugin.class);
+        when(plugin.getResource("some.yml")).thenReturn(new ByteArrayInputStream("a: 1".getBytes(StandardCharsets.UTF_8)), (InputStream) null);
+
+        assertEquals("a: 1", YamlFiles.bundledText(plugin, "some.yml"));
+        assertEquals("a: 1", YamlFiles.bundledText(plugin, "some.yml"));
     }
 
     private Path write(String content) throws IOException {

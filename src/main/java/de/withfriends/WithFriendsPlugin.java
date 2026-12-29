@@ -944,7 +944,7 @@ public final class WithFriendsPlugin extends JavaPlugin implements Listener, Tab
         String suffix = "";
         if (configValues.deathShowDimension()) {
             suffix += configValues.plainText("death.in-world", " <gray>in </gray>{world}")
-                    .replace("{world}", placeholders.get("world"));
+                    .replace("{world}", placeholders.get("world").stripTrailing());
         }
         if (configValues.deathShowCoordinates()) {
             suffix += configValues.plainText("death.at-coordinates", " <gray>at </gray><yellow>{coordinates}</yellow>")
