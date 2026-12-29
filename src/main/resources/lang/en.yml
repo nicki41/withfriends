@@ -75,6 +75,73 @@ death-chest:
   list-empty: "<gray>You have no death chest.</gray>"
   locked: "<red>This death chest belongs to </red><white>{player}</white><red> - you may not open it.</red>"
 
+missing:
+  # /missing. The names of advancements, biomes, mobs and items come from Minecraft, in the language of
+  # each player.
+  title: "What is still missing?"
+  finished: "<gray>{done} of {total} finished</gray>"
+  hint-quiet: "<gray>/missing quiet: no line after progress</gray>"
+  hint-private: "<gray>/missing private: others don't see what you have</gray>"
+  entry: "{advancement} <yellow>{done}/{total}</yellow>"
+  entry-done: "<green>✔</green> {advancement} <green>{done}/{total}</green>"
+  description: "<gray>{description}</gray>"
+  parts-title: "{advancement} {done}/{total}"
+  these-missing: "<gray>Still missing: </gray><yellow>{count}</yellow>"
+  nothing-missing: "<green>You have everything.</green>"
+  part: "<white>{part}</white>"
+  # Between parts of which one is enough.
+  or: " or "
+  # Who already has a missing part. "-one" is for a single player.
+  who:
+    biome: "<gray>{players} have been there</gray>"
+    biome-one: "<gray>{players} has been there</gray>"
+    other: "<gray>{players} have it</gray>"
+    other-one: "<gray>{players} has it</gray>"
+    more: "{players} and {count} more"
+  back: "Back to the list"
+  previous: "Previous page ({page}/{pages})"
+  next: "Next page ({page}/{pages})"
+  close: "Close"
+  # The line above the hotbar after progress. "biome-one" is for the last missing biome.
+  progress:
+    biome: "<white>{part}</white><gray> found, </gray><yellow>{count}</yellow><gray> biomes to go</gray>"
+    biome-one: "<white>{part}</white><gray> found, </gray><yellow>1</yellow><gray> biome to go</gray>"
+    other: "<gray>{advancement}: </gray><white>{part}</white><gray> done, </gray><yellow>{count}</yellow><gray> to go</gray>"
+  empty: "<gray>There is no advancement with several parts to show.</gray>"
+  quiet-on: "<gray>There is no line above your hotbar after progress any more. </gray><white>/missing quiet</white><gray> brings it back.</gray>"
+  quiet-off: "<gray>After progress you see again how much is left.</gray>"
+  private-on: "<gray>Others don't see any more what you have. </gray><white>/missing private</white><gray> changes that back.</gray>"
+  private-off: "<gray>Others can see again what you have.</gray>"
+  # Names that Minecraft has no text for. The parts of a datapack's advancements can be named here, too:
+  # first the id of the advancement, then the id of the part.
+  names:
+    husbandry/complete_catalogue:
+      all_black: "Black Cat"
+      black: "Tuxedo Cat"
+      british_shorthair: "British Shorthair"
+      calico: "Calico Cat"
+      jellie: "Jellie"
+      persian: "Persian Cat"
+      ragdoll: "Ragdoll"
+      red: "Red Cat"
+      siamese: "Siamese Cat"
+      tabby: "Tabby Cat"
+      white: "White Cat"
+    husbandry/whole_pack:
+      ashen: "Ashen Wolf"
+      black: "Black Wolf"
+      chestnut: "Chestnut Wolf"
+      pale: "Pale Wolf"
+      rusty: "Rusty Wolf"
+      snowy: "Snowy Wolf"
+      spotted: "Spotted Wolf"
+      striped: "Striped Wolf"
+      woods: "Woods Wolf"
+    husbandry/leash_all_frog_variants:
+      cold: "Green Frog (cold biomes)"
+      temperate: "Orange Frog (temperate biomes)"
+      warm: "White Frog (warm biomes)"
+
 deaths:
   display-name: "<gray>Deaths</gray>"
 
@@ -85,8 +152,8 @@ chat:
   player-hover: "<gray>Deaths:</gray> <white>{deaths}</white><newline><gray>Playtime:</gray> <white>{playtime}</white>"
 
 worlds:
+  # Extra worlds are shown with their folder name. Give them a nicer name here:
+  # farmworld: "Farm World"
   overworld: "Overworld"
   nether: "Nether"
   end: "End"
-  # Extra worlds are shown with their folder name. Give them a nicer name here:
-  # farmworld: "Farm World"

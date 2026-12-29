@@ -35,6 +35,15 @@ Every module can be enabled or disabled independently in the `config.yml`. All t
 * Clickable coordinates in death messages with clipboard support
 * One consistent, colored world tag (e.g. a green "[Overworld]") used everywhere a world is shown: tab list, chat, `/coords`, `/msg`, and death messages
 
+### Advancements
+
+* `/missing` shows what you still need for the advancements with several parts, such as the biomes of "Adventuring Time", the food of "A Balanced Diet" or the mobs of "Monsters Hunted" - the ones closest to done on top
+* A click shows the missing parts, named in the language of your game
+* See which friend already has a missing part ("Anna has been there"), also while they are offline
+* One line above the hotbar after progress: "Ice Spikes found, 12 biomes to go"
+* `/missing quiet` switches that line off for you, `/missing private` takes you out of what others see
+* Works with the advancements of datapacks, too
+
 ### AFK System
 
 AFK players are detected automatically, or say so themselves with `/afk` and an optional reason. They can be:
@@ -91,6 +100,9 @@ The protections start a few seconds after a player's last action, so `/afk` is n
 | `/msg <player> <message>` | Sends a formatted private message                    |
 | `/reply <message>`, `/r`  | Answers the last private message                     |
 | `/deathchest`             | Lists your death chests                              |
+| `/missing`                | Shows what you still need for advancements with several parts |
+| `/missing quiet`          | Switches the line after progress off, or on again    |
+| `/missing private`        | Hides from others what you have, or shows it again   |
 | `/enderchest [player]`    | Opens your own or another player's Ender Chest (read-only for others) |
 | `/ec [player]`            | Shortcut for `/enderchest`                           |
 
@@ -104,6 +116,7 @@ Everyone may use everything by default. Take a permission away to change that.
 | `withfriends.enderchest`        | `/enderchest` for the own Ender Chest                         | everyone  |
 | `withfriends.enderchest.others` | looking into the Ender Chests of other players                | everyone  |
 | `withfriends.sit`               | sitting on slabs and stairs                                   | everyone  |
+| `withfriends.missing`           | `/missing`, the line above the hotbar after progress, and being shown to friends | everyone  |
 | `withfriends.<command>`         | `afk`, `playtime`, `deaths`, `seen`, `coords`, `distance`, `msg` (with `/reply`), `deathchest` | everyone |
 
 ## Configuration
@@ -122,6 +135,7 @@ Available settings include:
 * percentage-based or fixed sleep voting
 * AFK protection, including collision immunity
 * chat and player-list formatting
+* `/missing`: who has what, the line after progress, datapack advancements, advancements to leave out
 
 After making changes, reload the configuration with `/withfriends reload`. After an update, new settings and texts are added to your files, your own changes stay as they are.
 
@@ -161,7 +175,17 @@ plugins/withfriends/deathchests.json
 
 so timed expiry and owner-only locks survive a server restart. The chest blocks themselves carry a mark, so that another chest at the same place is never locked or removed. Death chests from version 1.0.5 have no mark: they are only listed, as long as there is something in them.
 
+What players have of the advancements with several parts is stored in:
+
+```text
+plugins/withfriends/advancements.json
+```
+
+The server only knows this about players who are online, so the plugin remembers it from the moment it is installed: an offline friend shows up in `/missing` after their first visit since then. Nothing is stored about players who use `/missing private` or don't have the permission `withfriends.missing`, and `missing.show-who-has-it: false` deletes what is there about everyone. In a new world everyone starts from zero, here as well.
+
 ## Compatibility
+
+`/missing` opens a dialog on Minecraft 1.21.7 and newer, and a chest menu on older versions. Before 1.21.4 the server does not tell plugins whether an advancement of a datapack needs all of its parts or just one, so it shows up in `/missing` with the first part a player has.
 
 Other plugins may already provide commands such as `/msg` or `/ec`. If a conflict occurs, use the namespaced command instead:
 

@@ -3,6 +3,26 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/), versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] - 2026-12-29
+
+`/missing` shows what you still need for the advancements that want everything: every biome, every food,
+every mob. Existing configs, language files and player data keep working; the new settings are added to
+them.
+
+### Added
+
+- `/missing` lists the advancements with several parts and how far you are, the ones closest to done on
+  top. A click shows the missing parts, named in the language of your game. It is a dialog on 1.21.7 and
+  newer, and a chest menu on older versions.
+- "Anna has been there": `/missing` shows which friend already has a missing part, also while they are
+  offline. The plugin remembers this from now on, so everyone shows up after their next visit.
+  `/missing private` takes you out of it.
+- One line above the hotbar after progress, such as "Ice Spikes found, 12 biomes to go". `/missing quiet`
+  switches it off for you.
+- Settings for it: `missing.show-who-has-it`, `missing.action-bar`, `missing.include-datapack-advancements`,
+  `missing.hidden` for advancements to leave out, and `features.missing` to switch everything off.
+- The permission `withfriends.missing`, granted to everyone by default.
+
 ## [1.1.0] - 2026-12-29
 
 Death chests you can rely on, more to do for everyone, and support for Minecraft 1.21.1 and newer.

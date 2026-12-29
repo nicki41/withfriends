@@ -54,6 +54,10 @@ commands:
     usage: /deathchest
     aliases: [deathchests]
     permission: withfriends.deathchest
+  missing:
+    description: Show what you still need for the advancements with several parts.
+    usage: /missing [quiet|private]
+    permission: withfriends.missing
 permissions:
   withfriends.admin:
     description: Allows /withfriends reload and status, and opening every death chest.
@@ -87,6 +91,9 @@ permissions:
     default: true
   withfriends.deathchest:
     description: Allows /deathchest.
+    default: true
+  withfriends.missing:
+    description: Allows /missing, shows the line above the hotbar after progress, and lets friends see what the player has.
     default: true
   withfriends.sit:
     description: Allows sitting on slabs and stairs.

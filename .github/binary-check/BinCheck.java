@@ -27,7 +27,8 @@ import java.util.stream.Stream;
  * runtime on the other version.
  *
  * <p>Usage: {@code java BinCheck.java <own class prefix> <plugin.jar> <file listing the API classpath jars, one per
- * line>}. Needs Java 25 (java.lang.classfile); exits with 1 if anything does not resolve.
+ * line> [own class to leave out ...]}. Left out are classes that the plugin does not load on servers with this API.
+ * Needs Java 25 (java.lang.classfile); exits with 1 if anything does not resolve.
  */
 public class BinCheck {
 
@@ -48,9 +49,11 @@ public class BinCheck {
                 readApi(Path.of(line.trim()));
             }
         }
+        List<String> notLoaded = List.of(args).subList(3, args.length);
         for (ClassModel model : readPlugin(Path.of(args[1]))) {
             // Shaded libraries are not ours to fix.
-            if (model.thisClass().asInternalName().startsWith(ownPrefix)) {
+            String name = model.thisClass().asInternalName();
+            if (name.startsWith(ownPrefix) && !notLoaded.contains(name)) {
                 check(model);
             }
         }

@@ -1,9 +1,12 @@
 package de.withfriends;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.TextReplacementConfig;
 import net.kyori.adventure.text.minimessage.MiniMessage;
+import org.bukkit.NamespacedKey;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.entity.Player;
 
@@ -235,6 +238,35 @@ final class ConfigValues {
         return settings.getBoolean("death-chest.void-rescue", true);
     }
 
+    boolean missingShowsWho() {
+        return settings.getBoolean("missing.show-who-has-it", true);
+    }
+
+    boolean missingActionBar() {
+        return settings.getBoolean("missing.action-bar", true);
+    }
+
+    /** Whether /missing may show this advancement. */
+    boolean missingLists(NamespacedKey advancement) {
+        if (!advancement.getNamespace().equals(NamespacedKey.MINECRAFT)
+                && !settings.getBoolean("missing.include-datapack-advancements", true)) {
+            return false;
+        }
+        // Minecraft's own ids are often written without "minecraft:".
+        List<String> hidden = settings.getStringList("missing.hidden");
+        return !hidden.contains(advancement.asString()) && !hidden.contains(shortId(advancement));
+    }
+
+    /** The name the language file gives to a part of an advancement, or null. */
+    String partName(NamespacedKey advancement, String part) {
+        return lang.getString("missing.names." + shortId(advancement) + "."
+                + (part.startsWith("minecraft:") ? part.substring("minecraft:".length()) : part));
+    }
+
+    private static String shortId(NamespacedKey key) {
+        return key.getNamespace().equals(NamespacedKey.MINECRAFT) ? key.getKey() : key.asString();
+    }
+
     Component mention(String playerName) {
         return render(replace(settings.getString("chat.mention-format", "<yellow>@{player}</yellow>"), Map.of("player", playerName)));
     }
@@ -315,6 +347,16 @@ final class ConfigValues {
 
     Component message(String path, String fallback, Map<String, String> placeholders) {
         return message(path, fallback, placeholders, true);
+    }
+
+    /** A text with placeholders for other texts, such as names that the game of each player translates. */
+    Component message(String path, Map<String, String> placeholders, Map<String, Component> components) {
+        Component result = render(replace(lang.getString(path), placeholders));
+        for (Map.Entry<String, Component> component : components.entrySet()) {
+            result = result.replaceText(TextReplacementConfig.builder()
+                    .matchLiteral("{" + component.getKey() + "}").replacement(component.getValue()).build());
+        }
+        return result;
     }
 
     private Component prefix() {

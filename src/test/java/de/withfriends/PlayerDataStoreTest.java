@@ -94,6 +94,18 @@ class PlayerDataStoreTest {
     }
 
     @Test
+    void namesOfThoseWhoWereHereLastComeFirst() {
+        UUID early = UUID.randomUUID();
+        UUID late = UUID.randomUUID();
+        store.data(early).name = "Anna";
+        store.data(early).lastJoin = "2026-01-01T00:00:00Z";
+        store.data(late).name = "Tom";
+        store.data(late).lastJoin = "2026-02-01T00:00:00Z";
+
+        assertEquals(List.of("Tom", "Anna"), store.names(List.of(early, UUID.randomUUID(), late)));
+    }
+
+    @Test
     void topListIsSortedAndLeavesOutZero() {
         for (int deaths = 0; deaths < 5; deaths++) {
             store.joined(player("Player" + deaths, deaths, 0));

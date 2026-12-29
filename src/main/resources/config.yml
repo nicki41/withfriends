@@ -55,6 +55,8 @@ features:
   deathchest-command: true
   # @name in chat
   chat-mentions: true
+  # /missing and the line above the hotbar after progress
+  missing: true
 
 join-summary:
   # Choose which lines a player receives after joining.
@@ -135,6 +137,24 @@ enderchest:
 sitting:
   # Right-click a slab or stair to sit down.
   only-empty-hand: true
+
+# /missing shows what a player still needs for the advancements with several parts, such as the biomes
+# of "Adventuring Time".
+missing:
+  # Show who already has a missing part, so that there is someone to ask. The plugin remembers this from
+  # the moment it is installed, for friends who are offline too. Players take themselves out with
+  # /missing private. If this is false, everything remembered is deleted.
+  show-who-has-it: true
+  # One line above the hotbar after progress: "Ice Spikes found, 12 biomes to go". Players switch it off
+  # for themselves with /missing quiet.
+  action-bar: true
+  # Show the advancements of datapacks as well as Minecraft's own ones.
+  include-datapack-advancements: true
+  # Advancements that are never shown, by their id. The one below is done with a single find, although
+  # Minecraft counts it as two parts. Put your own notes above this list: an update that adds settings
+  # removes comments inside of lists.
+  hidden:
+    - minecraft:adventure/salvage_sherd
 
 death-chest:
   # When to place a chest holding a player's dropped items instead of scattering them on the ground.

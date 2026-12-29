@@ -142,8 +142,8 @@ jobs:
           loaders: |
             paper
             purpur
-          # Compiled against 1.21.1; .github/binary-check checks the jar
-          # against the API of the newest version listed here.
+          # Compiled against 1.21.7; .github/binary-check checks the jar
+          # against the API of the oldest and the newest version listed here.
           game-versions: ">=1.21.1 <=26.3"
           java: 21
           fail-mode: warn
