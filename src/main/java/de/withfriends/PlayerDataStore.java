@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -74,18 +75,23 @@ final class PlayerDataStore {
 
     void save() {
         try {
-            Files.createDirectories(file.getParent());
             Map<String, PlayerRecord> serializable = new HashMap<>();
             players.forEach((uuid, data) -> serializable.put(uuid.toString(), data));
-            Path temporary = file.resolveSibling(file.getFileName() + ".tmp");
-            Files.writeString(temporary, gson.toJson(serializable), StandardCharsets.UTF_8);
-            try {
-                Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            } catch (IOException ignored) {
-                Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
-            }
+            replaceFile(file, gson.toJson(serializable));
         } catch (IOException exception) {
             throw new IllegalStateException("Could not save players.json", exception);
+        }
+    }
+
+    /** Writes to a second file first, so that a crash never leaves half of the content behind. */
+    static void replaceFile(Path file, String content) throws IOException {
+        Files.createDirectories(file.getParent());
+        Path temporary = file.resolveSibling(file.getFileName() + ".tmp");
+        Files.writeString(temporary, content, StandardCharsets.UTF_8);
+        try {
+            Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException ignored) {
+            Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
         }
     }
 
@@ -148,6 +154,15 @@ final class PlayerDataStore {
                 .filter(entry -> entry.getValue().name != null && entry.getValue().name.equalsIgnoreCase(name))
                 .max(Comparator.comparing(entry -> entry.getValue().lastJoin == null ? "" : entry.getValue().lastJoin))
                 .map(Map.Entry::getKey);
+    }
+
+    /** The names of these players, those who were here last first. */
+    List<String> names(Collection<UUID> uuids) {
+        return uuids.stream().map(players::get)
+                .filter(data -> data != null && data.name != null)
+                .sorted(Comparator.comparing((PlayerRecord data) -> data.lastJoin == null ? "" : data.lastJoin).reversed())
+                .map(data -> data.name)
+                .toList();
     }
 
     /** The players with the highest values above zero, highest first. */

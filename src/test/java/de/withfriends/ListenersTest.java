@@ -58,7 +58,7 @@ class ListenersTest {
     void readOnlyEnderChestsAreClosedWithThePlugin() {
         Player copy = viewerOf(mock(EnderChestViewer.class));
         Player other = viewerOf(null);
-        EnderChestViewer.closeAll(List.of(copy, other));
+        ReadOnlyMenu.closeAll(List.of(copy, other));
 
         verify(copy).closeInventory();
         verify(other, never()).closeInventory();

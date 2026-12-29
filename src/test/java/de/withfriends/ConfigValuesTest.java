@@ -1,6 +1,7 @@
 package de.withfriends;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -8,6 +9,7 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
@@ -17,6 +19,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import org.bukkit.NamespacedKey;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -44,10 +47,20 @@ class ConfigValuesTest {
         assertEquals(Set.of(), used);
     }
 
+    /** Also the texts that are chosen between two paths. */
+    @Test
+    void everythingAboutMissingPartsIsInTheFiles() throws IOException {
+        Set<String> used = find(Pattern.compile("\"(missing\\.[a-z.-]+[a-z])\""), sources());
+        assertTrue(used.size() > 30, used::toString);
+        used.removeAll(keys(bundled("lang/en.yml")));
+        used.removeAll(keys(bundled("config.yml")));
+        assertEquals(Set.of(), used);
+    }
+
     @Test
     void everySettingUsedInTheCodeExistsInTheConfig() throws IOException {
         Set<String> known = keys(bundled("config.yml"));
-        Set<String> used = find(Pattern.compile("(?:settings|config)\\.get(?:Boolean|Int|String)\\(\"([a-z.-]+[a-z])\""), sources());
+        Set<String> used = find(Pattern.compile("(?:settings|config)\\.get(?:Boolean|Int|String|StringList)\\(\"([a-z.-]+[a-z])\""), sources());
         assertTrue(used.size() > 40, used::toString);
         find(Pattern.compile("enabled\\(\"([a-z-]+)\"\\)"), sources()).forEach(feature -> used.add("features." + feature));
         used.removeAll(known);
@@ -92,6 +105,35 @@ class ConfigValuesTest {
 
         assertEquals(16, values.deathChestSearchRadius());
         assertEquals(0, values.deathChestLavaRadius());
+    }
+
+    @Test
+    void placeholdersCanBeNamesThatTheGameTranslates() {
+        ConfigValues values = ConfigValues.from(bundled("config.yml"), bundled("lang/en.yml"));
+        Component biome = Component.translatable("biome.minecraft.ice_spikes");
+        Component line = values.message("missing.progress.biome", Map.of("count", "12"), Map.of("part", biome));
+
+        assertEquals("biome.minecraft.ice_spikes found, 12 biomes to go", plain(line));
+        assertTrue(line.toString().contains("TranslatableComponent"), line::toString);
+    }
+
+    @Test
+    void advancementsCanBeHidden() {
+        YamlConfiguration settings = bundled("config.yml");
+        ConfigValues values = ConfigValues.from(settings, new YamlConfiguration());
+        NamespacedKey biomes = NamespacedKey.minecraft("adventure/adventuring_time");
+        NamespacedKey datapack = new NamespacedKey("mypack", "collect/everything");
+        assertTrue(values.missingLists(biomes));
+        assertTrue(values.missingLists(datapack));
+        assertFalse(values.missingLists(NamespacedKey.minecraft("adventure/salvage_sherd")));
+
+        settings.set("missing.hidden", List.of("adventure/adventuring_time", "mypack:collect/everything"));
+        assertFalse(values.missingLists(biomes));
+        assertFalse(values.missingLists(datapack));
+        settings.set("missing.hidden", List.of());
+        settings.set("missing.include-datapack-advancements", false);
+        assertTrue(values.missingLists(biomes));
+        assertFalse(values.missingLists(datapack));
     }
 
     private static String plain(Component component) {

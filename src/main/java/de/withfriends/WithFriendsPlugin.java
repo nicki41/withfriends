@@ -1,7 +1,9 @@
 package de.withfriends;
 
+import com.destroystokyo.paper.event.player.PlayerAdvancementCriterionGrantEvent;
 import de.withfriends.telemetry.TelemetryReporter;
 import io.papermc.paper.event.player.AsyncChatEvent;
+import io.papermc.paper.event.server.ServerResourcesReloadedEvent;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -87,6 +89,7 @@ public final class WithFriendsPlugin extends JavaPlugin implements Listener, Tab
     private AfkManager afkManager;
     private SleepVote sleepVote;
     private SeatManager seatManager;
+    private StillMissing stillMissing;
     private TelemetryReporter telemetry;
     private Scoreboard scoreboard;
     private BukkitTask tablistTask;
@@ -106,6 +109,8 @@ public final class WithFriendsPlugin extends JavaPlugin implements Listener, Tab
         afkManager = new AfkManager(this);
         sleepVote = new SleepVote(this);
         seatManager = new SeatManager(this);
+        stillMissing = new StillMissing(this, playerData);
+        stillMissing.load();
         telemetry = new TelemetryReporter(this);
         // Players who are online already, after /reload or a plugin manager enabled the plugin.
         Bukkit.getOnlinePlayers().forEach(playerData::joined);
@@ -131,12 +136,13 @@ public final class WithFriendsPlugin extends JavaPlugin implements Listener, Tab
             return;
         }
         telemetry.stop();
-        EnderChestViewer.closeAll(Bukkit.getOnlinePlayers());
+        ReadOnlyMenu.closeAll(Bukkit.getOnlinePlayers());
         afkManager.stop();
         seatManager.removeAll();
         playerData.closeSessions();
         savePlayerData();
         deathChestManager.save();
+        stillMissing.save();
     }
 
     AfkManager afk() {
@@ -153,7 +159,7 @@ public final class WithFriendsPlugin extends JavaPlugin implements Listener, Tab
 
     private void registerCommands() {
         for (String name : List.of("withfriends", "afk", "playtime", "deaths", "seen", "coords",
-                "distance", "msg", "reply", "enderchest", "deathchest")) {
+                "distance", "msg", "reply", "enderchest", "deathchest", "missing")) {
             if (getCommand(name) != null) {
                 getCommand(name).setExecutor(this);
                 getCommand(name).setTabCompleter(this);
@@ -175,6 +181,7 @@ public final class WithFriendsPlugin extends JavaPlugin implements Listener, Tab
         deathChestHoppers.configure(this, configValues.deathChestOwnerOnly());
         // A config.yml that can't be read may say "enabled: false" - nothing is sent then.
         telemetry.configure(loadedConfig.isPresent() && config.getBoolean("telemetry.enabled", true));
+        stillMissing.reload();
     }
 
     private FileConfiguration loadLanguage(String language) {
@@ -334,6 +341,7 @@ public final class WithFriendsPlugin extends JavaPlugin implements Listener, Tab
                 sendJoinSummary(player);
             }
         }, 1L);
+        stillMissing.remember(player);
     }
 
     @EventHandler
@@ -555,17 +563,29 @@ public final class WithFriendsPlugin extends JavaPlugin implements Listener, Tab
     }
 
     @EventHandler
-    public void onEnderChestClick(InventoryClickEvent event) {
-        if (event.getView().getTopInventory().getHolder(false) instanceof EnderChestViewer) {
+    public void onReadOnlyMenuClick(InventoryClickEvent event) {
+        if (event.getView().getTopInventory().getHolder(false) instanceof ReadOnlyMenu menu) {
             event.setCancelled(true);
+            menu.clicked(event.getRawSlot());
         }
     }
 
     @EventHandler
-    public void onEnderChestDrag(InventoryDragEvent event) {
-        if (event.getView().getTopInventory().getHolder(false) instanceof EnderChestViewer) {
+    public void onReadOnlyMenuDrag(InventoryDragEvent event) {
+        if (event.getView().getTopInventory().getHolder(false) instanceof ReadOnlyMenu) {
             event.setCancelled(true);
         }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onProgress(PlayerAdvancementCriterionGrantEvent event) {
+        stillMissing.gotCriterion(event.getPlayer(), event.getAdvancementProgress(), event.getCriterion());
+    }
+
+    /** Datapacks were loaded again, with other advancements perhaps. */
+    @EventHandler
+    public void onResourcesReloaded(ServerResourcesReloadedEvent event) {
+        stillMissing.reload();
     }
 
     // Death chests that already exist stay locked and tracked when the feature is switched off.
@@ -635,6 +655,7 @@ public final class WithFriendsPlugin extends JavaPlugin implements Listener, Tab
             case "reply" -> handleReply(sender, args);
             case "enderchest" -> handleEnderChest(sender, args);
             case "deathchest" -> handleDeathChest(sender);
+            case "missing" -> handleMissing(sender, args);
             default -> false;
         };
     }
@@ -905,6 +926,31 @@ public final class WithFriendsPlugin extends JavaPlugin implements Listener, Tab
         return true;
     }
 
+    private boolean handleMissing(CommandSender sender, String[] args) {
+        if (!configValues.enabled("missing")) {
+            return commandDisabled(sender);
+        }
+        if (!(sender instanceof Player player)) {
+            return playersOnly(sender);
+        }
+        if (args.length == 0) {
+            if (!stillMissing.open(player)) {
+                player.sendMessage(configValues.message("missing.empty", "<gray>There is nothing to show here.</gray>", Map.of()));
+            }
+            return true;
+        }
+        switch (args[0].toLowerCase(Locale.ROOT)) {
+            case "quiet" -> player.sendMessage(stillMissing.toggleQuiet(player)
+                    ? configValues.message("missing.quiet-on", "<gray>No line above the hotbar any more.</gray>", Map.of())
+                    : configValues.message("missing.quiet-off", "<gray>The line above the hotbar is back.</gray>", Map.of()));
+            case "private" -> player.sendMessage(stillMissing.togglePrivate(player)
+                    ? configValues.message("missing.private-on", "<gray>Others don't see any more what you have.</gray>", Map.of())
+                    : configValues.message("missing.private-off", "<gray>Others see what you have again.</gray>", Map.of()));
+            default -> usage(sender, "/missing [quiet|private]");
+        }
+        return true;
+    }
+
     private void sendJoinSummary(Player player) {
         if (!configValues.enabled("join-summary")) {
             return;
@@ -1022,6 +1068,7 @@ public final class WithFriendsPlugin extends JavaPlugin implements Listener, Tab
         } catch (IllegalStateException exception) {
             getLogger().warning(exception.getMessage());
         }
+        stillMissing.save();
     }
 
     private void savePlayerData() {
@@ -1039,6 +1086,7 @@ public final class WithFriendsPlugin extends JavaPlugin implements Listener, Tab
         }
         Stream<String> options = switch (command.getName().toLowerCase(Locale.ROOT)) {
             case "withfriends" -> sender.hasPermission(ADMIN_PERMISSION) ? Stream.of("reload", "status") : Stream.empty();
+            case "missing" -> Stream.of("quiet", "private");
             case "playtime", "deaths" -> Stream.concat(Stream.of("top"), visiblePlayers(sender).map(Player::getName));
             case "seen", "coords", "distance", "msg", "enderchest" -> visiblePlayers(sender).map(Player::getName);
             default -> Stream.empty();

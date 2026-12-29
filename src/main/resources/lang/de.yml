@@ -75,6 +75,73 @@ death-chest:
   list-empty: "<gray>Du hast keine Todes-Truhe.</gray>"
   locked: "<red>Diese Todes-Truhe gehört </red><white>{player}</white><red> - du darfst sie nicht öffnen.</red>"
 
+missing:
+  # /missing. Die Namen von Fortschritten, Biomen, Tieren, Monstern und Gegenständen kommen von
+  # Minecraft, in der Sprache jedes Spielers.
+  title: "Was fehlt noch?"
+  finished: "<gray>{done} von {total} geschafft</gray>"
+  hint-quiet: "<gray>/missing quiet: keine Zeile mehr nach einem Fund</gray>"
+  hint-private: "<gray>/missing private: andere sehen nicht, was du hast</gray>"
+  entry: "{advancement} <yellow>{done}/{total}</yellow>"
+  entry-done: "<green>✔</green> {advancement} <green>{done}/{total}</green>"
+  description: "<gray>{description}</gray>"
+  parts-title: "{advancement} {done}/{total}"
+  these-missing: "<gray>Fehlt noch: </gray><yellow>{count}</yellow>"
+  nothing-missing: "<green>Du hast alles.</green>"
+  part: "<white>{part}</white>"
+  # Zwischen Teilen, von denen einer genügt.
+  or: " oder "
+  # Wer einen fehlenden Teil schon hat. "-one" gilt für einen einzelnen Spieler.
+  who:
+    biome: "<gray>{players} waren schon dort</gray>"
+    biome-one: "<gray>{players} war schon dort</gray>"
+    other: "<gray>{players} haben das schon</gray>"
+    other-one: "<gray>{players} hat das schon</gray>"
+    more: "{players} und {count} weitere"
+  back: "Zurück zur Liste"
+  previous: "Vorherige Seite ({page}/{pages})"
+  next: "Nächste Seite ({page}/{pages})"
+  close: "Schließen"
+  # Die Zeile über der Schnellleiste, wenn etwas geschafft ist. "biome-one" gilt für das letzte fehlende Biom.
+  progress:
+    biome: "<white>{part}</white><gray> entdeckt, noch </gray><yellow>{count}</yellow><gray> Biome</gray>"
+    biome-one: "<white>{part}</white><gray> entdeckt, noch </gray><yellow>1</yellow><gray> Biom</gray>"
+    other: "<gray>{advancement}: </gray><white>{part}</white><gray> geschafft, noch </gray><yellow>{count}</yellow>"
+  empty: "<gray>Es gibt keinen Fortschritt mit mehreren Teilen, der angezeigt werden kann.</gray>"
+  quiet-on: "<gray>Über deiner Schnellleiste steht nicht mehr, wie viel noch fehlt. Mit </gray><white>/missing quiet</white><gray> kommt die Zeile zurück.</gray>"
+  quiet-off: "<gray>Wenn du etwas geschafft hast, siehst du wieder, wie viel noch fehlt.</gray>"
+  private-on: "<gray>Andere sehen nicht mehr, was du schon hast. Mit </gray><white>/missing private</white><gray> änderst du das wieder.</gray>"
+  private-off: "<gray>Andere sehen wieder, was du schon hast.</gray>"
+  # Namen, für die Minecraft keinen Text hat. Hier lassen sich auch die Teile der Fortschritte aus
+  # Datenpaketen benennen: zuerst die ID des Fortschritts, dann die ID des Teils.
+  names:
+    husbandry/complete_catalogue:
+      all_black: "Schwarze Katze"
+      black: "Schwarz-weiße Katze"
+      british_shorthair: "Britisch Kurzhaar"
+      calico: "Dreifarbige Katze"
+      jellie: "Jellie"
+      persian: "Perserkatze"
+      ragdoll: "Ragdoll"
+      red: "Rote Katze"
+      siamese: "Siamkatze"
+      tabby: "Getigerte Katze"
+      white: "Weiße Katze"
+    husbandry/whole_pack:
+      ashen: "Aschgrauer Wolf"
+      black: "Schwarzer Wolf"
+      chestnut: "Kastanienbrauner Wolf"
+      pale: "Heller Wolf"
+      rusty: "Rostroter Wolf"
+      snowy: "Schneewolf"
+      spotted: "Gefleckter Wolf"
+      striped: "Gestreifter Wolf"
+      woods: "Waldwolf"
+    husbandry/leash_all_frog_variants:
+      cold: "Grüner Frosch (kalte Biome)"
+      temperate: "Orangefarbener Frosch (gemäßigte Biome)"
+      warm: "Weißer Frosch (warme Biome)"
+
 deaths:
   display-name: "<gray>Tode</gray>"
 
