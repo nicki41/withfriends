@@ -27,6 +27,7 @@ import org.bukkit.block.data.Levelled;
 import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Cancellable;
+import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryMoveItemEvent;
@@ -204,7 +205,7 @@ final class DeathChestManager {
 
     void onInventoryOpen(InventoryOpenEvent event) {
         if (event.getPlayer() instanceof Player player) {
-            String key = trackedKeyFor(event.getInventory().getHolder());
+            String key = trackedKeyFor(event.getInventory());
             denyIfLocked(key == null ? null : records.get(key), player, event);
         }
     }
@@ -217,7 +218,7 @@ final class DeathChestManager {
     /** Hoppers would empty a locked chest. */
     void onItemMove(InventoryMoveItemEvent event) {
         if (!records.isEmpty() && event.getSource().getType() == InventoryType.CHEST && plugin.configValues().deathChestOwnerOnly()
-                && trackedKeyFor(event.getSource().getHolder()) != null) {
+                && trackedKeyFor(event.getSource()) != null) {
             event.setCancelled(true);
         }
     }
@@ -226,6 +227,17 @@ final class DeathChestManager {
     void onExplosion(List<Block> blocks) {
         if (!records.isEmpty() && plugin.configValues().deathChestExplosionProof()) {
             blocks.removeIf(block -> keyAt(block) != null);
+        }
+    }
+
+    void onEntityChange(EntityChangeBlockEvent event) {
+        if (keyAt(event.getBlock()) == null) {
+            return;
+        }
+        if (plugin.configValues().deathChestExplosionProof()) {
+            event.setCancelled(true);
+        } else {
+            onBlockGone(event.getBlock());
         }
     }
 
@@ -258,7 +270,7 @@ final class DeathChestManager {
         if (!plugin.configValues().deathChestRemoveWhenEmpty()) {
             return;
         }
-        String key = trackedKeyFor(event.getInventory().getHolder());
+        String key = trackedKeyFor(event.getInventory());
         ChestRecord record = key == null ? null : records.get(key);
         // Both halves: up to version 1.0.5 they were two separate chests.
         if (record != null && chestsOf(record).stream().allMatch(chest -> chest.getBlockInventory().isEmpty())) {
@@ -402,16 +414,18 @@ final class DeathChestManager {
         }
     }
 
-    private String trackedKeyFor(InventoryHolder holder) {
+    private String trackedKeyFor(Inventory inventory) {
         if (records.isEmpty()) {
             return null;
         }
+        // Without a snapshot of the chest and its items: hoppers ask several times per second.
+        InventoryHolder holder = inventory.getHolder(false);
         if (holder instanceof Chest chest) {
             return keyAt(chest.getBlock());
         }
         if (holder instanceof DoubleChest doubleChest) {
-            String left = doubleChest.getLeftSide() instanceof Chest chest ? keyAt(chest.getBlock()) : null;
-            return left != null || !(doubleChest.getRightSide() instanceof Chest right) ? left : keyAt(right.getBlock());
+            String left = doubleChest.getLeftSide(false) instanceof Chest chest ? keyAt(chest.getBlock()) : null;
+            return left != null || !(doubleChest.getRightSide(false) instanceof Chest right) ? left : keyAt(right.getBlock());
         }
         return null;
     }
@@ -447,7 +461,7 @@ final class DeathChestManager {
     private static boolean isFree(Block block) {
         World world = block.getWorld();
         return block.getY() >= world.getMinHeight() && block.getY() < world.getMaxHeight()
-                && (block.getType().isAir() || block.isLiquid())
+                && (block.isEmpty() || block.isLiquid())
                 && world.getWorldBorder().isInside(block.getLocation());
     }
 

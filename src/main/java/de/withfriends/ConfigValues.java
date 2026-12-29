@@ -300,7 +300,8 @@ final class ConfigValues {
 
     /** Makes text typed by a player safe to be used as a placeholder: its tags are shown, not applied. */
     static String escape(String input) {
-        return MINI_MESSAGE.escapeTags(input);
+        // A backslash at the end would otherwise escape the tag that follows in the language file.
+        return MINI_MESSAGE.escapeTags(input.replace("\\", "\\\\"));
     }
 
     Component format(String input) {

@@ -41,6 +41,7 @@ import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockExplodeEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityDismountEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
@@ -255,15 +256,20 @@ public final class WithFriendsPlugin extends JavaPlugin implements Listener, Tab
     }
 
     private void updateAllTabNames() {
+        if (tabNamesSet && !managesTabNames()) {
+            // Take back the names set before a reload, once - from now on they belong to other plugins.
+            Bukkit.getOnlinePlayers().forEach(player -> player.playerListName(null));
+            tabNamesSet = false;
+        }
         Bukkit.getOnlinePlayers().forEach(this::updateTabName);
     }
 
+    private boolean managesTabNames() {
+        return configValues.tablistWorldPrefixEnabled() || configValues.enabled("afk");
+    }
+
     void updateTabName(Player player) {
-        if (!configValues.tablistWorldPrefixEnabled() && !configValues.enabled("afk")) {
-            // Leave the names to other plugins, but take back the ones set before a reload.
-            if (tabNamesSet) {
-                player.playerListName(null);
-            }
+        if (!managesTabNames()) {
             return;
         }
         tabNamesSet = true;
@@ -582,6 +588,12 @@ public final class WithFriendsPlugin extends JavaPlugin implements Listener, Tab
     @EventHandler(ignoreCancelled = true)
     public void onBlockExplode(BlockExplodeEvent event) {
         deathChestManager.onExplosion(event.blockList());
+    }
+
+    // Withers break blocks without an explosion.
+    @EventHandler(ignoreCancelled = true)
+    public void onDeathChestEaten(EntityChangeBlockEvent event) {
+        deathChestManager.onEntityChange(event);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
