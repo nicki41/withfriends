@@ -63,7 +63,7 @@ The protections start a few seconds after a player's last action, so `/afk` is n
 * Optional owner-only access so only the player who died (and admins) can open it
 * Automatic double chests when an inventory doesn't fit into a single chest
 * Items of players who fall into the void are saved in a chest where they last stood
-* Safe from creepers, TNT and other explosions
+* Safe from creepers, TNT and other explosions (can be switched off)
 * `/deathchest` lists your chests with their coordinates and the time left
 * Chests are removed automatically once emptied
 
@@ -159,7 +159,7 @@ Active death chests (location, owner, and expiry time) are stored the same way i
 plugins/withfriends/deathchests.json
 ```
 
-so timed expiry and owner-only locks survive a server restart.
+so timed expiry and owner-only locks survive a server restart. The chest blocks themselves carry a mark, so that another chest at the same place is never locked or removed. Death chests from version 1.0.5 have no mark: they are only listed, as long as there is something in them.
 
 ## Compatibility
 

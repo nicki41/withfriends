@@ -8,6 +8,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/), versions follow
 Death chests you can rely on, more to do for everyone, and support for Minecraft 1.21.1 and newer.
 Existing configs, language files and player data keep working; new settings are added to them.
 
+Death chests that were placed by 1.0.5 can't be told apart from normal chests. `/deathchest` lists
+them as long as there is something in them, but they are not locked, protected, removed when empty,
+or expired any more.
+
 ### Added
 
 - `/afk [reason]`: say that you are away before the timer does.
@@ -54,5 +58,8 @@ Existing configs, language files and player data keep working; new settings are 
 - Extra worlds were always shown as Overworld. They have their own name and use
   `world-prefixes.custom`.
 - Texts with old `§` color codes caused errors.
-- A few texts were always English, and the German ones had no umlauts.
-- A `config.yml` with a syntax error no longer switches the usage statistics on.
+- A read-only Ender Chest that was open while a plugin manager disabled the plugin could be emptied,
+  which doubled the items.
+- A few texts were always English, and the German ones had no umlauts. An existing `lang/de.yml` keeps
+  its texts as they are: delete it and run `/withfriends reload` to get the new ones.
+- A `config.yml` that has a syntax error or can't be read no longer switches the usage statistics on.
