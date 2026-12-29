@@ -49,7 +49,6 @@ import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
-import org.bukkit.event.inventory.InventoryMoveItemEvent;
 import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.player.PlayerBedEnterEvent;
 import org.bukkit.event.player.PlayerBedLeaveEvent;
@@ -84,6 +83,7 @@ public final class WithFriendsPlugin extends JavaPlugin implements Listener, Tab
     private volatile ConfigValues configValues;
     private PlayerDataStore playerData;
     private DeathChestManager deathChestManager;
+    private DeathChestHoppers deathChestHoppers;
     private AfkManager afkManager;
     private SleepVote sleepVote;
     private SeatManager seatManager;
@@ -102,6 +102,7 @@ public final class WithFriendsPlugin extends JavaPlugin implements Listener, Tab
         }
         deathChestManager = new DeathChestManager(this);
         deathChestManager.load();
+        deathChestHoppers = new DeathChestHoppers(deathChestManager);
         afkManager = new AfkManager(this);
         sleepVote = new SleepVote(this);
         seatManager = new SeatManager(this);
@@ -113,6 +114,7 @@ public final class WithFriendsPlugin extends JavaPlugin implements Listener, Tab
 
         Bukkit.getPluginManager().registerEvents(this, this);
         registerCommands();
+        deathChestManager.checkUnmarkedChests();
         Bukkit.getScheduler().runTaskTimer(this, () -> {
             seatManager.cleanup();
             afkManager.tick();
@@ -129,6 +131,7 @@ public final class WithFriendsPlugin extends JavaPlugin implements Listener, Tab
             return;
         }
         telemetry.stop();
+        EnderChestViewer.closeAll(Bukkit.getOnlinePlayers());
         afkManager.stop();
         seatManager.removeAll();
         playerData.closeSessions();
@@ -169,6 +172,7 @@ public final class WithFriendsPlugin extends JavaPlugin implements Listener, Tab
         updateAllTabNames();
         updateAllDeathScores();
         afkManager.reload();
+        deathChestHoppers.configure(this, configValues.deathChestOwnerOnly());
         // A config.yml that can't be read may say "enabled: false" - nothing is sent then.
         telemetry.configure(loadedConfig.isPresent() && config.getBoolean("telemetry.enabled", true));
     }
@@ -283,6 +287,11 @@ public final class WithFriendsPlugin extends JavaPlugin implements Listener, Tab
         if (!name.equals(player.playerListName())) {
             player.playerListName(name);
         }
+    }
+
+    /** The world with this name, or null if it is not loaded. */
+    World loadedWorld(String name) {
+        return Bukkit.getWorld(name);
     }
 
     String worldKey(World world) {
@@ -573,11 +582,6 @@ public final class WithFriendsPlugin extends JavaPlugin implements Listener, Tab
     @EventHandler(ignoreCancelled = true)
     public void onDeathChestBreak(BlockBreakEvent event) {
         deathChestManager.onBreak(event.getBlock(), event.getPlayer(), event);
-    }
-
-    @EventHandler(ignoreCancelled = true)
-    public void onDeathChestItemMove(InventoryMoveItemEvent event) {
-        deathChestManager.onItemMove(event);
     }
 
     @EventHandler(ignoreCancelled = true)
@@ -887,7 +891,7 @@ public final class WithFriendsPlugin extends JavaPlugin implements Listener, Tab
         }
         player.sendMessage(configValues.message("death-chest.list", "<gray>Your death chests:</gray>", Map.of()));
         for (DeathChestManager.ChestRecord chest : chests) {
-            World world = Bukkit.getWorld(chest.world);
+            World world = loadedWorld(chest.world);
             Map<String, String> placeholders = new HashMap<>();
             placeholders.put("coordinates", chest.coordinates());
             placeholders.put("world", world == null ? chest.world + " " : worldTagText(world));

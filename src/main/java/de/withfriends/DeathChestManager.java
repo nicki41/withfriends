@@ -9,8 +9,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,6 +20,7 @@ import java.util.UUID;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
@@ -36,6 +39,7 @@ import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.scheduler.BukkitTask;
 
 /**
@@ -46,6 +50,8 @@ final class DeathChestManager {
     private static final Type JSON_TYPE = new TypeToken<Map<String, ChestRecord>>() { }.getType();
     private static final BlockFace[] HORIZONTAL_FACES = {BlockFace.NORTH, BlockFace.SOUTH, BlockFace.EAST, BlockFace.WEST};
     private static final int SINGLE_CHEST_SIZE = 27;
+    /** On the chest blocks placed by this plugin: the id of their record. */
+    private static final NamespacedKey MARK = new NamespacedKey("withfriends", "death_chest");
 
     private final WithFriendsPlugin plugin;
     private final Gson gson = new GsonBuilder().setPrettyPrinting().create();
@@ -82,6 +88,10 @@ final class DeathChestManager {
                 if (record.hasSecondary()) {
                     secondaryIndex.put(record.secondaryKey(), key);
                 }
+                if (record.isUnmarked()) {
+                    // Whatever stands there now, it must not disappear. See checkUnmarkedChests.
+                    record.expireAt = 0;
+                }
                 if (record.expireAt > 0) {
                     long remaining = Math.max(0, record.expireAt - now);
                     Bukkit.getScheduler().runTask(plugin, () -> scheduleExpiry(key, remaining));
@@ -90,6 +100,49 @@ final class DeathChestManager {
         } catch (IOException | RuntimeException exception) {
             plugin.getLogger().warning("Could not read deathchests.json" + PlayerDataStore.keepBrokenFile(file) + ": " + exception.getMessage());
         }
+    }
+
+    /**
+     * Version 1.0.5 did not mark its chests and kept the records of those that were broken by hand,
+     * so a chest at such a place can just as well be a normal one. It is only listed by /deathchest,
+     * never locked, protected or removed, and only as long as there is something in it. Looks at
+     * these places once, one after the other and without holding up the server for their chunks.
+     */
+    void checkUnmarkedChests() {
+        Deque<String> keys = new ArrayDeque<>();
+        records.forEach((key, record) -> {
+            if (record.isUnmarked()) {
+                keys.add(key);
+            }
+        });
+        checkUnmarkedChests(keys, false);
+    }
+
+    private void checkUnmarkedChests(Deque<String> keys, boolean changed) {
+        ChestRecord record = null;
+        World world = null;
+        while (world == null) {
+            if (keys.isEmpty()) {
+                if (changed) {
+                    save();
+                }
+                return;
+            }
+            record = records.get(keys.poll());
+            world = record == null ? null : plugin.loadedWorld(record.world);
+        }
+        ChestRecord current = record;
+        world.getChunkAtAsync(record.x >> 4, record.z >> 4, false).thenAccept(chunk -> {
+            if (!plugin.isEnabled()) {
+                return;
+            }
+            // The record may have been replaced or forgotten while the chunk was loading.
+            boolean gone = records.get(current.key()) == current && (chunk == null || isGone(current));
+            if (gone) {
+                forget(current.key());
+            }
+            Bukkit.getScheduler().runTask(plugin, () -> checkUnmarkedChests(keys, changed || gone));
+        });
     }
 
     void save() {
@@ -139,7 +192,8 @@ final class DeathChestManager {
         List<ItemStack> items = event.getDrops().stream().filter(item -> item != null && !item.isEmpty()).toList();
         Placement placement = findPlacement(chestLocation, items.size() > SINGLE_CHEST_SIZE, values.deathChestSearchRadius(),
                 horizontalFacing(player));
-        Inventory inventory = placement == null ? null : placeChests(placement);
+        String id = UUID.randomUUID().toString();
+        Inventory inventory = placement == null ? null : placeChests(placement, id);
         if (inventory == null) {
             player.sendMessage(values.message("death-chest.no-space",
                     "<red>No free spot was found for a death chest - your items dropped instead.</red>", Map.of()));
@@ -152,7 +206,7 @@ final class DeathChestManager {
             event.getDrops().addAll(inventory.addItem(item).values());
         }
 
-        registerChest(placement, player, values);
+        registerChest(placement, id, player, values);
 
         Block primary = placement.primary();
         player.sendMessage(values.message("death-chest.placed",
@@ -181,12 +235,50 @@ final class DeathChestManager {
         return key == null ? null : records.get(key);
     }
 
+    /**
+     * The key of the death chest at this block, or null if there is none. Only a chest with the mark
+     * of the record is one: a command or another plugin may have put something else there.
+     */
     private String keyAt(Block block) {
+        String key = recordedKeyAt(block);
+        if (key == null) {
+            return null;
+        }
+        ChestRecord record = records.get(key);
+        if (isMarked(block, record)) {
+            return key;
+        }
+        if (!record.isUnmarked() || block.getType() != Material.CHEST) {
+            onBlockGone(block);
+        }
+        return null;
+    }
+
+    /** The key of the record for this block, no matter what is there. */
+    private String recordedKeyAt(Block block) {
         if (records.isEmpty()) {
             return null;
         }
         String key = key(block);
         return records.containsKey(key) ? key : secondaryIndex.get(key);
+    }
+
+    private static boolean isMarked(Block block, ChestRecord record) {
+        return !record.isUnmarked() && block.getType() == Material.CHEST && block.getState(false) instanceof Chest chest
+                && record.id.equals(chest.getPersistentDataContainer().get(MARK, PersistentDataType.STRING));
+    }
+
+    /** Whether nothing is left of a death chest. False as long as its chunk is not loaded. */
+    private boolean isGone(ChestRecord record) {
+        World world = plugin.loadedWorld(record.world);
+        if (world == null || !world.isChunkLoaded(record.x >> 4, record.z >> 4)) {
+            return false;
+        }
+        if (record.isUnmarked()) {
+            return blocksOf(record, world).stream().noneMatch(block -> block.getType() == Material.CHEST
+                    && block.getState(false) instanceof Chest chest && !chest.getBlockInventory().isEmpty());
+        }
+        return markedChests(record).isEmpty();
     }
 
     private boolean mayUse(ChestRecord record, Player player) {
@@ -246,7 +338,7 @@ final class DeathChestManager {
      * placed there later belongs to someone else. The other half of a double chest stays one.
      */
     void onBlockGone(Block block) {
-        String key = keyAt(block);
+        String key = recordedKeyAt(block);
         if (key == null) {
             return;
         }
@@ -272,24 +364,40 @@ final class DeathChestManager {
         }
         String key = trackedKeyFor(event.getInventory());
         ChestRecord record = key == null ? null : records.get(key);
-        // Both halves: up to version 1.0.5 they were two separate chests.
-        if (record != null && chestsOf(record).stream().allMatch(chest -> chest.getBlockInventory().isEmpty())) {
+        if (record == null) {
+            return;
+        }
+        List<Chest> chests = markedChests(record);
+        if (chests.stream().allMatch(chest -> chest.getBlockInventory().isEmpty())) {
             forget(key);
-            removeChests(record);
+            removeChests(chests);
             save();
         }
     }
 
     /** The death chests of a player, newest first. */
     List<ChestRecord> chestsOf(UUID owner) {
-        return records.values().stream()
+        List<ChestRecord> own = records.values().stream()
                 .filter(record -> record.ownerId.equals(owner.toString()))
                 .sorted(Comparator.comparingLong((ChestRecord record) -> record.createdAt).reversed())
                 .toList();
+        List<ChestRecord> gone = own.stream().filter(this::isGone).toList();
+        if (gone.isEmpty()) {
+            return own;
+        }
+        gone.forEach(record -> forget(record.key()));
+        save();
+        return own.stream().filter(record -> !gone.contains(record)).toList();
     }
 
-    private void registerChest(Placement placement, Player player, ConfigValues values) {
+    private void registerChest(Placement placement, String id, Player player, ConfigValues values) {
+        // An old record for the same place, whose chest was taken away unnoticed.
+        onBlockGone(placement.primary());
+        if (placement.secondary() != null) {
+            onBlockGone(placement.secondary());
+        }
         ChestRecord record = new ChestRecord();
+        record.id = id;
         Block primary = placement.primary();
         record.world = primary.getWorld().getName();
         record.x = primary.getX();
@@ -340,7 +448,7 @@ final class DeathChestManager {
     private void sendExpireWarning(String key, int warnSeconds) {
         warningTasks.remove(key);
         ChestRecord record = records.get(key);
-        Player owner = record == null ? null : Bukkit.getPlayer(UUID.fromString(record.ownerId));
+        Player owner = record == null || isGone(record) ? null : Bukkit.getPlayer(UUID.fromString(record.ownerId));
         if (owner != null) {
             owner.sendMessage(plugin.configValues().message("death-chest.expire-warning",
                     "<gray>[</gray><gold>⛃</gold><gray>]</gray> <gray>Your death chest at </gray><yellow>{coordinates}</yellow><gray> will expire in </gray><yellow>{seconds}s</yellow><gray>!</gray>",
@@ -353,7 +461,8 @@ final class DeathChestManager {
         if (record == null) {
             return;
         }
-        for (Chest chest : chestsOf(record)) {
+        List<Chest> chests = markedChests(record);
+        for (Chest chest : chests) {
             Inventory inventory = chest.getBlockInventory();
             // Nobody may still take an item out that also drops.
             List.copyOf(chest.getInventory().getViewers()).forEach(HumanEntity::closeInventory);
@@ -364,10 +473,10 @@ final class DeathChestManager {
             }
             inventory.clear();
         }
-        removeChests(record);
+        removeChests(chests);
         save();
 
-        Player owner = Bukkit.getPlayer(UUID.fromString(record.ownerId));
+        Player owner = chests.isEmpty() ? null : Bukkit.getPlayer(UUID.fromString(record.ownerId));
         if (owner != null) {
             owner.sendMessage(plugin.configValues().message("death-chest.expired",
                     "<gray>[</gray><gold>⛃</gold><gray>]</gray> <gray>Your death chest at </gray><yellow>{coordinates}</yellow><gray> expired, its items dropped on the ground.</gray>",
@@ -392,23 +501,27 @@ final class DeathChestManager {
         }
     }
 
-    /** The one or two chest blocks of a record that still exist. */
-    private static List<Chest> chestsOf(ChestRecord record) {
+    private static List<Block> blocksOf(ChestRecord record, World world) {
+        Block primary = world.getBlockAt(record.x, record.y, record.z);
+        return record.hasSecondary() ? List.of(primary, world.getBlockAt(record.x2, record.y2, record.z2)) : List.of(primary);
+    }
+
+    /** The one or two chests of a record that are still there. */
+    private List<Chest> markedChests(ChestRecord record) {
+        World world = plugin.loadedWorld(record.world);
         List<Chest> chests = new ArrayList<>();
-        World world = Bukkit.getWorld(record.world);
         if (world != null) {
-            if (world.getBlockAt(record.x, record.y, record.z).getState() instanceof Chest chest) {
-                chests.add(chest);
-            }
-            if (record.hasSecondary() && world.getBlockAt(record.x2, record.y2, record.z2).getState() instanceof Chest chest) {
-                chests.add(chest);
+            for (Block block : blocksOf(record, world)) {
+                if (isMarked(block, record) && block.getState() instanceof Chest chest) {
+                    chests.add(chest);
+                }
             }
         }
         return chests;
     }
 
-    private static void removeChests(ChestRecord record) {
-        for (Chest chest : chestsOf(record)) {
+    private static void removeChests(List<Chest> chests) {
+        for (Chest chest : chests) {
             boolean inWater = ((org.bukkit.block.data.type.Chest) chest.getBlockData()).isWaterlogged();
             chest.getBlock().setType(inWater ? Material.WATER : Material.AIR);
         }
@@ -501,7 +614,7 @@ final class DeathChestManager {
     }
 
     /** Places the chest and returns its inventory, or null if the server did not let it be placed. */
-    private static Inventory placeChests(Placement placement) {
+    private static Inventory placeChests(Placement placement, String id) {
         Block primary = placement.primary();
         Block secondary = placement.secondary();
         if (secondary == null) {
@@ -513,6 +626,10 @@ final class DeathChestManager {
                     ? org.bukkit.block.data.type.Chest.Type.LEFT : org.bukkit.block.data.type.Chest.Type.RIGHT);
             placeChestBlock(secondary, placement.facing(), left
                     ? org.bukkit.block.data.type.Chest.Type.RIGHT : org.bukkit.block.data.type.Chest.Type.LEFT);
+        }
+        mark(primary, id);
+        if (secondary != null) {
+            mark(secondary, id);
         }
         return primary.getState() instanceof Chest chest ? chest.getInventory() : null;
     }
@@ -526,6 +643,14 @@ final class DeathChestManager {
         data.setWaterlogged(inWater);
         // Without physics: the neighbours of the first half would turn it into a single chest again.
         block.setBlockData(data, false);
+    }
+
+    /** Before the items are put in: the update writes the whole chest, as it was when it was read. */
+    private static void mark(Block block, String id) {
+        if (block.getState() instanceof Chest chest) {
+            chest.getPersistentDataContainer().set(MARK, PersistentDataType.STRING, id);
+            chest.update(false, false);
+        }
     }
 
     private static BlockFace horizontalFacing(Player player) {
@@ -554,6 +679,8 @@ final class DeathChestManager {
     }
 
     static final class ChestRecord {
+        /** Also stored on the chest blocks. Missing in the records of version 1.0.5. */
+        String id;
         String world;
         int x;
         int y;
@@ -568,6 +695,10 @@ final class DeathChestManager {
 
         String key() {
             return DeathChestManager.key(world, x, y, z);
+        }
+
+        boolean isUnmarked() {
+            return id == null;
         }
 
         boolean hasSecondary() {

@@ -1,7 +1,9 @@
 package de.withfriends;
 
+import java.util.Collection;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.jetbrains.annotations.NotNull;
@@ -16,6 +18,18 @@ final class EnderChestViewer implements InventoryHolder {
     EnderChestViewer(Inventory enderChest, Component title) {
         inventory = Bukkit.createInventory(this, enderChest.getSize(), title);
         inventory.setContents(enderChest.getContents());
+    }
+
+    /**
+     * Closes the copies that are open. Without the plugin nothing cancels the clicks in them any
+     * more, and the items could be taken out while the originals stay in the Ender Chest.
+     */
+    static void closeAll(Collection<? extends Player> players) {
+        for (Player player : players) {
+            if (player.getOpenInventory().getTopInventory().getHolder(false) instanceof EnderChestViewer) {
+                player.closeInventory();
+            }
+        }
     }
 
     @Override
