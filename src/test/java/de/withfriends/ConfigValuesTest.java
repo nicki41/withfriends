@@ -67,6 +67,27 @@ class ConfigValuesTest {
         assertEquals(Set.of(), used);
     }
 
+    /**
+     * A comment belongs to the setting below it. One at the end of a section would end up behind the
+     * settings that a later version adds.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"config.yml", "lang/en.yml", "lang/de.yml"})
+    void everyCommentHasItsSettingBelow(String name) throws IOException {
+        List<String> lines = Files.readAllLines(Path.of("src/main/resources").resolve(name));
+        for (int line = 0; line < lines.size(); line++) {
+            if (lines.get(line).strip().startsWith("#")) {
+                List<String> below = lines.subList(line, lines.size()).stream()
+                        .filter(text -> !text.isBlank() && !text.strip().startsWith("#")).limit(1).toList();
+                assertEquals(List.of(indentation(lines.get(line))), below.stream().map(ConfigValuesTest::indentation).toList(), lines.get(line));
+            }
+        }
+    }
+
+    private static int indentation(String line) {
+        return line.length() - line.stripLeading().length();
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"hello", "<red>x", "</white>", "back\\", "a\\\\", "\\<b>", "back\\slash", "{player}"})
     void textTypedByPlayersIsShownAsTyped(String reason) {

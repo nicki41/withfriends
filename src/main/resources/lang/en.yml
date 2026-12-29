@@ -152,8 +152,8 @@ chat:
   player-hover: "<gray>Deaths:</gray> <white>{deaths}</white><newline><gray>Playtime:</gray> <white>{playtime}</white>"
 
 worlds:
+  # Extra worlds are shown with their folder name. Give them a nicer name here:
+  # farmworld: "Farm World"
   overworld: "Overworld"
   nether: "Nether"
   end: "End"
-  # Extra worlds are shown with their folder name. Give them a nicer name here:
-  # farmworld: "Farm World"

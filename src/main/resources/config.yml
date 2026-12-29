@@ -143,7 +143,7 @@ sitting:
 missing:
   # Show who already has a missing part, so that there is someone to ask. The plugin remembers this from
   # the moment it is installed, for friends who are offline too. Players take themselves out with
-  # /missing private.
+  # /missing private. If this is false, everything remembered is deleted.
   show-who-has-it: true
   # One line above the hotbar after progress: "Ice Spikes found, 12 biomes to go". Players switch it off
   # for themselves with /missing quiet.
@@ -151,7 +151,8 @@ missing:
   # Show the advancements of datapacks as well as Minecraft's own ones.
   include-datapack-advancements: true
   # Advancements that are never shown, by their id. The one below is done with a single find, although
-  # Minecraft counts it as two parts.
+  # Minecraft counts it as two parts. Put your own notes above this list: an update that adds settings
+  # removes comments inside of lists.
   hidden:
     - minecraft:adventure/salvage_sherd
 

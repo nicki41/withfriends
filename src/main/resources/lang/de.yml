@@ -152,8 +152,8 @@ chat:
   player-hover: "<gray>Tode:</gray> <white>{deaths}</white><newline><gray>Spielzeit:</gray> <white>{playtime}</white>"
 
 worlds:
+  # Weitere Welten werden mit ihrem Ordnernamen angezeigt. Hier kannst du sie umbenennen:
+  # farmworld: "Farmwelt"
   overworld: "Oberwelt"
   nether: "Nether"
   end: "Das Ende"
-  # Weitere Welten werden mit ihrem Ordnernamen angezeigt. Hier kannst du sie umbenennen:
-  # farmworld: "Farmwelt"
